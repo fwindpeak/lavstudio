@@ -12,7 +12,10 @@ function assert(condition: unknown, message: string): asserts condition {
 
 function collectSampleFiles(): string[] {
   const root = process.cwd();
-  const officialDir = path.join(root, 'docs/ref_prjs/编译器/资料/通过');
+  // Official acceptance binaries live in tests/fixtures/official_lav (tracked in
+  // git). The original source folder docs/ref_prjs is git-ignored, so it is NOT
+  // available on a fresh CI checkout — never point at it here.
+  const officialDir = path.join(root, 'tests/fixtures/official_lav');
   const exampleDir = path.join(root, 'examples');
 
   const official = readdirSync(officialDir)
