@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from './Modal';
+import { useI18n } from '../../i18n';
 
 interface InputDialogProps {
     isOpen: boolean;
@@ -17,19 +18,22 @@ interface InputDialogProps {
 
 export const InputDialog: React.FC<InputDialogProps> = ({
     isOpen,
-    title = 'Input Required',
+    title,
     message,
     defaultValue = '',
     placeholder = '',
     onConfirm,
     onCancel,
-    confirmText = 'Confirm',
-    cancelText = 'Cancel',
+    confirmText,
+    cancelText,
     validation
 }) => {
     const [value, setValue] = useState(defaultValue);
     const [error, setError] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const { t } = useI18n();
+    const resolvedConfirm = confirmText ?? t('confirm');
+    const resolvedCancel = cancelText ?? t('cancel');
 
     useEffect(() => {
         if (isOpen) {
@@ -89,13 +93,13 @@ export const InputDialog: React.FC<InputDialogProps> = ({
                         onClick={onCancel}
                         className="px-4 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-sm font-medium transition-colors"
                     >
-                        {cancelText}
+                        {resolvedCancel}
                     </button>
                     <button
                         onClick={handleConfirm}
                         className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors shadow-lg shadow-blue-500/20"
                     >
-                        {confirmText}
+                        {resolvedConfirm}
                     </button>
                 </div>
             </div>

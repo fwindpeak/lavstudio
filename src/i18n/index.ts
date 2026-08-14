@@ -24,6 +24,13 @@ const en = {
   saveToVFS: 'SAVE TO VFS',
   noBinaryData: 'No binary data available',
   newTab: 'New Tab',
+  closeTab: 'Close',
+  navigateBack: 'Back to previous cursor position',
+  navigateForward: 'Forward to next cursor position',
+  refresh: 'Refresh',
+  confirm: 'Confirm',
+  cancel: 'Cancel',
+  ok: 'OK',
 
   // Right panel tabs
   hardware: 'Hardware',
@@ -134,6 +141,13 @@ const zhCN: TranslationDictionary = {
   saveToVFS: '保存到VFS',
   noBinaryData: '暂无二进制数据',
   newTab: '新标签',
+  closeTab: '关闭',
+  navigateBack: '后退到上一个光标位置',
+  navigateForward: '前进到下一个光标位置',
+  refresh: '刷新',
+  confirm: '确定',
+  cancel: '取消',
+  ok: '确定',
 
   // Right panel tabs
   hardware: '硬件',

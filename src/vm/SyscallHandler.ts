@@ -273,7 +273,8 @@ export class SyscallHandler {
 
             case SystemOp.SetScreen: {
                 const mode = vm.pop();
-                vm.graphics.currentFontSize = (mode === 0) ? 16 : 12;
+                // Official: mode=0 -> large font (8x16), mode!=0 -> small font (6x12)
+                vm.graphics.setFontSize(mode === 0 ? 16 : 12);
                 // Clear VRAM and _TEXT buffer on SetScreen
                 vm.graphics.clearVRAM();
                 vm.graphics.clearTextBuffer();

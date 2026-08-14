@@ -9,6 +9,31 @@ export class VirtualFileSystem {
     public cwd: string = "/";
     public ready: Promise<void>;
     private driver: VFSStorageDriver;
+    private listeners: Set<() => void> = new Set();
+    /** Monotonic counter incremented on every file-system mutation. */
+    public version = 0;
+
+    /**
+     * Subscribe to file-system changes (add/delete/mkdir/write).
+     * Returns an unsubscribe function.
+     */
+    public subscribe(listener: () => void): () => void {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
+    }
+
+    private notifyChange() {
+        this.version++;
+        for (const listener of this.listeners) {
+            try {
+                listener();
+            } catch (e) {
+                console.error('VFS change listener failed:', e);
+            }
+        }
+    }
 
     constructor(driver?: VFSStorageDriver) {
         // Default to IndexedDB (no quota issues); LocalStorage is a fallback for environments without IndexedDB
@@ -104,6 +129,7 @@ export class VirtualFileSystem {
         this.ready.then(() => {
             this.driver.persist(resolved, data).catch(console.error);
         });
+        this.notifyChange();
     }
 
     public getFile(path: string) {
@@ -118,6 +144,7 @@ export class VirtualFileSystem {
         this.ready.then(() => {
             this.driver.remove(resolved).catch(console.error);
         });
+        this.notifyChange();
     }
 
     public mkdir(path: string): boolean {
@@ -130,6 +157,7 @@ export class VirtualFileSystem {
         this.ready.then(() => {
             this.driver.persist(dirPath, new Uint8Array(0)).catch(console.error);
         });
+        this.notifyChange();
         return true;
     }
 
@@ -280,6 +308,7 @@ export class VirtualFileSystem {
             this.driver.persist(h.name, h.data).catch(console.error);
         });
 
+        this.notifyChange();
         return data.length;
     }
 }

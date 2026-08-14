@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { FolderOpen, Upload, Trash2, FileText, PlayCircle, Download, FolderPlus, ChevronRight, File, Folder, SearchCode, Edit } from 'lucide-react';
+import { FolderOpen, Upload, Trash2, FileText, PlayCircle, Download, FolderPlus, ChevronRight, File, Folder, SearchCode, Edit, RotateCw } from 'lucide-react';
 import { LavaXVM } from '../vm';
 import iconv from 'iconv-lite';
 import { useDialog } from './dialogs/DialogContext';
@@ -7,12 +7,20 @@ import { useI18n } from '../i18n';
 
 export const FileManager: React.FC<{
     vm: LavaXVM,
+    currentPath?: string,
+    onPathChange?: (path: string) => void,
     onRunLav: (path: string, data: Uint8Array) => void,
-    onDecompileLav: (data: Uint8Array) => void,
+    onDecompileLav: (path: string, data: Uint8Array) => void,
     onOpenFile: (path: string, content: string | Uint8Array) => void
-}> = ({ vm, onRunLav, onDecompileLav, onOpenFile }) => {
+}> = ({ vm, currentPath: currentPathProp, onPathChange, onRunLav, onDecompileLav, onOpenFile }) => {
     const [allFiles, setAllFiles] = useState<{ path: string, size: number }[]>([]);
-    const [currentPath, setCurrentPath] = useState<string>('/');
+    const [internalPath, setInternalPath] = useState<string>('/');
+    // Controlled path when the parent provides one, otherwise self-managed
+    const currentPath = currentPathProp ?? internalPath;
+    const setCurrentPath = useCallback((path: string) => {
+        if (currentPathProp === undefined) setInternalPath(path);
+        onPathChange?.(path);
+    }, [currentPathProp, onPathChange]);
     const [isDragging, setIsDragging] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const dialog = useDialog();
@@ -75,9 +83,11 @@ export const FileManager: React.FC<{
     useEffect(() => {
         refreshFiles();
         vm.vfs.ready.then(refreshFiles);
-        const interval = setInterval(refreshFiles, 3000);
-        return () => clearInterval(interval);
-    }, [refreshFiles, vm.vfs.ready]);
+        // Realtime updates: refresh whenever the VFS mutates (VM writes, worker
+        // fileSync, new files, etc.)
+        const unsubscribe = vm.vfs.subscribe(refreshFiles);
+        return () => unsubscribe();
+    }, [refreshFiles, vm, vm.vfs.ready]);
 
     const items = useMemo(() => {
         const normalizedCurrentPath = currentPath === '/' ? '/' : (currentPath.endsWith('/') ? currentPath : currentPath + '/');
@@ -281,6 +291,9 @@ export const FileManager: React.FC<{
                 <div className="flex justify-between items-center p-4">
                     <h3 className="text-[12px] font-black text-neutral-400 uppercase flex items-center gap-2"><FolderOpen size={16} /> {t('vfsExplorer')}</h3>
                     <div className="flex gap-2">
+                        <button onClick={refreshFiles} className="p-2 hover:bg-white/10 rounded-lg transition-all text-neutral-400 hover:text-white" title={t('refresh')}>
+                            <RotateCw size={16} />
+                        </button>
                         <button onClick={createFolder} className="p-2 hover:bg-white/10 rounded-lg transition-all text-neutral-400 hover:text-white" title={t('newFolder')}>
                             <FolderPlus size={16} />
                         </button>
@@ -359,7 +372,7 @@ export const FileManager: React.FC<{
                                         <PlayCircle size={16} />
                                     </button>
                                 )}
-                                {!item.isDir && isLav && <button onClick={(e) => { e.stopPropagation(); const d = vm.vfs.getFile(item.fullPath); if (d) onDecompileLav(d); }} className="px-2 py-1.5 rounded-lg bg-white/5 hover:text-blue-400 hover:bg-white/10 transition-colors" title={t('decompile')}><SearchCode size={16} /></button>}
+                                {!item.isDir && isLav && <button onClick={(e) => { e.stopPropagation(); const d = vm.vfs.getFile(item.fullPath); if (d) onDecompileLav(item.fullPath, d); }} className="px-2 py-1.5 rounded-lg bg-white/5 hover:text-blue-400 hover:bg-white/10 transition-colors" title={t('decompile')}><SearchCode size={16} /></button>}
                                 {!item.isDir && isText && <button onClick={(e) => { e.stopPropagation(); const d = vm.vfs.getFile(item.fullPath); if (d) onOpenFile(item.fullPath, d); }} className="px-2 py-1.5 rounded-lg bg-white/5 hover:text-purple-400 hover:bg-white/10 transition-colors" title={t('openInEditor')}><FileText size={16} /></button>}
                                 {!item.isDir && <button onClick={(e) => { e.stopPropagation(); const d = vm.vfs.getFile(item.fullPath); if (d) downloadFile(item.name, d); }} className="px-2 py-1.5 rounded-lg bg-white/5 hover:text-blue-400 hover:bg-white/10 transition-colors" title={t('download')}><Download size={16} /></button>}
                                 <button onClick={(e) => { e.stopPropagation(); moveItem(item); }} className="px-2 py-1.5 rounded-lg bg-white/5 hover:text-cyan-400 hover:bg-white/10 transition-colors text-[10px] font-bold" title={t('move')}>{t('move')}</button>

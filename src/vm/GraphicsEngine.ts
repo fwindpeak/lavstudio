@@ -8,7 +8,8 @@ export class GraphicsEngine {
 
     // Text buffer state
     public currentLineIndex = 0;
-    public currentFontSize = 12; // Default to 12pt font
+    // Official default is scr_mode=0 -> large font (8x16), matching the C VM.
+    public currentFontSize = 16; // Default to 16pt font
     private maxLines = 0;
     private charsPerLine = 0;
 
@@ -126,6 +127,19 @@ export class GraphicsEngine {
         } else {
             this.maxLines = 6; // 80 / 12 = 6.66 -> 6 lines
             this.charsPerLine = 26; // 160 / 6 = 26.66 -> 26 chars
+        }
+    }
+
+    /**
+     * Switch the text font size used by putchar/printf (SetScreen semantics):
+     * 16 = large font (8x16), 12 = small font (6x12). Updates the text buffer
+     * capacity (lines per screen / chars per line) accordingly.
+     */
+    public setFontSize(size: number) {
+        const normalized = size === 16 ? 16 : 12;
+        if (this.currentFontSize !== normalized) {
+            this.currentFontSize = normalized;
+            this.updateBufferCapacity();
         }
     }
 
@@ -255,12 +269,11 @@ export class GraphicsEngine {
 
 
     public writeString(text: string, mode: number = 1) {
-        const size = (mode & 0x80) ? 16 : 12;
-
-        if (this.currentFontSize !== size) {
-            this.currentFontSize = size;
-            this.updateBufferCapacity();
-        }
+        // putchar/printf must render with the font size set by SetScreen()
+        // (official scr_mode), NOT infer it from the call mode. Previously
+        // `mode & 0x80` forced size 12 and overwrote currentFontSize, so
+        // SetScreen(0) (large font) had no effect on printf output.
+        const size = this.currentFontSize;
 
         const encoded = iconv.encode(text, 'gbk'); // GBK encoded bytes
 

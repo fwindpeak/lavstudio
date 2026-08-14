@@ -4,7 +4,7 @@ import './index.css';
 import { createRoot } from 'react-dom/client';
 import {
   Play, Square, FileCode, Monitor, FolderOpen, Terminal as TerminalIcon,
-  Save, Trash2, Cpu, Binary, SearchCode, Zap, Bug, Globe, Edit
+  Save, X, Cpu, Binary, SearchCode, Zap, Bug, Globe, Edit, Undo2, Redo2
 } from 'lucide-react';
 import { FileManager } from './components/FileManager';
 import { Terminal as LavaTerminal } from './components/Terminal';
@@ -234,6 +234,13 @@ export function App() {
   const [debugMode, setDebugMode] = useState(false);
   const [mobileView, setMobileView] = useState<'editor' | 'emulator' | 'files'>('editor');
   const [editorGotoLine, setEditorGotoLine] = useState<{line: number; col: number} | null>(null);
+  // Current folder of the VFS file manager (shared so "new file" is created there)
+  const [vfsCurrentPath, setVfsCurrentPath] = useState('/');
+  const editorNavRef = useRef<{ goBack: () => void; goForward: () => void } | null>(null);
+  const [navAvailable, setNavAvailable] = useState<{ back: boolean; forward: boolean }>({ back: false, forward: false });
+  const handleEditorNavChange = useCallback((back: boolean, forward: boolean) => {
+    setNavAvailable(prev => (prev.back === back && prev.forward === forward) ? prev : { back, forward });
+  }, []);
   const { t, language, setLanguage } = useI18n();
   const [showLangMenu, setShowLangMenu] = useState(false);
 
@@ -279,9 +286,15 @@ export function App() {
 
   const addTab = () => {
     const id = Math.random().toString(36).substr(2, 9);
-    const newTab = { id, name: `untitled_${tabs.length}.c`, content: "" };
+    // Create the new file inside the folder the file manager is currently showing
+    const dir = vfsCurrentPath === '/' ? '' : vfsCurrentPath.replace(/\/$/, '');
+    const name = `${dir ? dir + '/' : ''}untitled_${tabs.length + 1}.c`;
+    const newTab = { id, name, content: "" };
     setTabs([...tabs, newTab]);
     setActiveTabId(id);
+    // Persist it into the VFS so the file manager shows it immediately
+    vm.vfs.addFile(name, new Uint8Array(0));
+    setLogs(p => [...p, `New file created: ${name}`]);
   };
 
   const closeTab = (id: string, e: React.MouseEvent) => {
@@ -346,17 +359,28 @@ export function App() {
     }
   };
 
-  const handleDecompile = (data?: Uint8Array) => {
+  const handleDecompile = (path?: string, data?: Uint8Array) => {
     const target = data || activeTab?.bin;
     if (!target || target.length === 0) { setLogs(p => [...p, "Error: No binary to decompile."]); return; }
 
     const recoveredCode = decompiler.decompile(target);
     const disassembledAsm = decompiler.disassemble(target);
 
-    setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, content: recoveredCode, asm: disassembledAsm, bin: target } : t));
+    // Create a NEW file instead of overwriting the current one
+    const sourceName = path || activeTab?.name || 'program';
+    const dir = sourceName.includes('/') ? sourceName.slice(0, sourceName.lastIndexOf('/')) : '';
+    const baseName = sourceName.split('/').pop()!.replace(/\.lav$/i, '') || 'program';
+    const newName = `${dir ? dir + '/' : ''}${baseName}_recovered.c`;
+
+    const id = Math.random().toString(36).substr(2, 9);
+    setTabs(prev => [...prev, { id, name: newName, content: recoveredCode, asm: disassembledAsm, bin: target }]);
+    setActiveTabId(id);
+
+    // Save the recovered source into the VFS so it shows up in the file manager
+    vm.vfs.addFile(newName, new Uint8Array(iconv.encode(recoveredCode, 'gbk')));
 
     setViewMode('editor');
-    setLogs(p => [...p, "Decompiler: Source recovered."]);
+    setLogs(p => [...p, `Decompiler: Source recovered → ${newName}`]);
   };
 
   const terminalLogs = useMemo(() => logs.map(l => ({ text: l, time: new Date().toLocaleTimeString() })), [logs]);
@@ -558,7 +582,7 @@ export function App() {
                 {editingTabId === tab.id ? (
                   <input
                     autoFocus
-                    className="bg-black/40 border border-purple-500/50 rounded px-1 text-[11px] font-bold uppercase tracking-wider outline-none w-24"
+                    className="bg-black/40 border border-purple-500/50 rounded px-1 text-[11px] font-bold tracking-wider outline-none w-24"
                     defaultValue={tab.name}
                     onBlur={(e) => updateTabName(tab.id, e.target.value)}
                     onKeyDown={(e) => {
@@ -567,7 +591,7 @@ export function App() {
                     }}
                   />
                 ) : (
-                  <span className="text-[11px] font-bold uppercase tracking-wider">{tab.name}</span>
+                  <span className="text-[11px] font-bold tracking-wider">{tab.name}</span>
                 )}
                 <button
                   onClick={(e) => {
@@ -583,8 +607,9 @@ export function App() {
                   <button
                     onClick={(e) => closeTab(tab.id, e)}
                     className="opacity-100 md:opacity-0 md:group-hover:opacity-100 p-1 hover:bg-white/10 rounded transition-all ml-auto"
+                    title={t('closeTab')}
                   >
-                    <Trash2 size={10} className="text-neutral-500 hover:text-red-400" />
+                    <X size={11} className="text-neutral-500 hover:text-red-400" />
                   </button>
                 )}
               </div>
@@ -613,6 +638,26 @@ export function App() {
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
+              {activeTab && viewMode === 'editor' && (
+                <>
+                  <button
+                    onClick={() => editorNavRef.current?.goBack()}
+                    className="text-[10px] font-black text-neutral-300 hover:text-white px-2 py-1 rounded-lg border border-white/10 bg-white/5 transition-all flex items-center gap-1.5 disabled:opacity-30 disabled:hover:bg-white/5"
+                    title={t('navigateBack')}
+                    disabled={!navAvailable.back}
+                  >
+                    <Undo2 size={12} />
+                  </button>
+                  <button
+                    onClick={() => editorNavRef.current?.goForward()}
+                    className="text-[10px] font-black text-neutral-300 hover:text-white px-2 py-1 rounded-lg border border-white/10 bg-white/5 transition-all flex items-center gap-1.5 disabled:opacity-30 disabled:hover:bg-white/5"
+                    title={t('navigateForward')}
+                    disabled={!navAvailable.forward}
+                  >
+                    <Redo2 size={12} />
+                  </button>
+                </>
+              )}
               {activeTab && (
                 <button
                   onClick={() => setEditingTabId(activeTab.id)}
@@ -635,10 +680,12 @@ export function App() {
           <div className="flex-1 min-h-0 overflow-hidden p-2 md:p-6 relative">
             {viewMode === 'editor' && (
               <CodeEditor
+                ref={editorNavRef}
                 code={code}
                 onChange={setCode}
                 onScroll={handleEditorScroll}
                 gotoLine={editorGotoLine}
+                onNavChange={handleEditorNavChange}
               />
             )}
             {viewMode === 'asm' && (
@@ -717,6 +764,8 @@ export function App() {
             ) : (
               <FileManager
                 vm={vm}
+                currentPath={vfsCurrentPath}
+                onPathChange={setVfsCurrentPath}
                 onRunLav={async (path, data) => {
                   setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, bin: data } : t));
                   switchMobileView('emulator');

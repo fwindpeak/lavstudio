@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { InputDialog } from './InputDialog';
+import { useI18n } from '../../i18n';
 
 interface DialogContextType {
     confirm: (options: ConfirmOptions) => Promise<boolean>;
@@ -38,6 +39,7 @@ export const useDialog = () => {
 };
 
 export const DialogProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+    const { t } = useI18n();
     // Confirm Dialog State
     const [confirmState, setConfirmState] = useState<{
         isOpen: boolean;
@@ -80,20 +82,20 @@ export const DialogProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         });
     }, []);
 
-    const alert = useCallback((message: string, title: string = 'Alert') => {
+    const alert = useCallback((message: string, title?: string) => {
         return new Promise<void>((resolve) => {
             setConfirmState({
                 isOpen: true,
                 options: {
                     title,
                     message,
-                    confirmText: 'OK',
+                    confirmText: t('ok'),
                     cancelText: '', // Hide cancel button
                 },
                 resolve: () => resolve(),
             });
         });
-    }, []);
+    }, [t]);
 
     const handleConfirmClose = (result: boolean) => {
         setConfirmState((prev) => ({ ...prev, isOpen: false }));

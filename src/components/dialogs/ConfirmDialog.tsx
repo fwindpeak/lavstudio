@@ -1,6 +1,7 @@
 
 import React from 'react';
 import { Modal } from './Modal';
+import { useI18n } from '../../i18n';
 
 interface ConfirmDialogProps {
     isOpen: boolean;
@@ -15,14 +16,17 @@ interface ConfirmDialogProps {
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     isOpen,
-    title = 'Confirm Action',
+    title,
     message,
     onConfirm,
     onCancel,
-    confirmText = 'Confirm',
-    cancelText = 'Cancel',
+    confirmText,
+    cancelText,
     isDestructive = false
 }) => {
+    const { t } = useI18n();
+    const resolvedConfirm = confirmText ?? t('confirm');
+    const resolvedCancel = cancelText ?? t('cancel');
     return (
         <Modal
             isOpen={isOpen}
@@ -39,7 +43,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                         onClick={onCancel}
                         className="px-4 py-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-sm font-medium transition-colors"
                     >
-                        {cancelText}
+                        {resolvedCancel}
                     </button>
                     <button
                         onClick={onConfirm}
@@ -48,7 +52,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                                 : 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/20'
                             }`}
                     >
-                        {confirmText}
+                        {resolvedConfirm}
                     </button>
                 </div>
             </div>

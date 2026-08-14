@@ -41,6 +41,9 @@ function testWriteBlockMirrorAndInvertModes() {
 function testWideCharWrapInTextBuffer() {
     const memory = new Uint8Array(1024 * 1024);
     const graphics = new GraphicsEngine(memory, () => { });
+    // Explicitly use the small font (6x12 -> 26 chars per line) so the wrap
+    // boundary is deterministic regardless of the engine's default font.
+    graphics.setFontSize(12);
     const text = 'A'.repeat(25) + '中';
     const gbk = iconv.encode('中', 'gbk');
 
