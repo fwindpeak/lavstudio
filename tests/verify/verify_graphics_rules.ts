@@ -117,6 +117,44 @@ async function test() {
     assert(counts.vram > 0 && counts.gbuf === 0, `TextOut(0x41) should draw to VRAM, got VRAM=${counts.vram} GBUF=${counts.gbuf}`);
     console.log('PASS: TextOut buffer selection matches official semantics.');
 
+    // ---- WriteBlock: bit6=1 -> VRAM; mode 0 (lcmd=0) must fall back to COPY ----
+    console.log("\nTesting WriteBlock (draw mode 0 = copy):");
+    const fa = [
+        0xff, 0xe0, 0x80, 0x20, 0xbb, 0xa0, 0x8a, 0x20,
+        0x91, 0x20, 0xa0, 0xa0, 0xbb, 0xa0, 0x8a, 0xa0,
+        0xba, 0xa0, 0xa0, 0x20, 0xbb, 0xa0, 0x8a, 0xa0,
+        0x89, 0x20, 0xba, 0xa0, 0x80, 0x20, 0xff, 0xe0,
+    ];
+    const dataAddr = 0x6000;
+    vm.memory.set(fa, dataAddr);
+
+    // type=0x40: bit6=1 -> VRAM directly, draw mode 0 -> COPY (must draw!)
+    reset();
+    vm.push(60); vm.push(30); vm.push(11); vm.push(16); vm.push(0x40); vm.push(dataAddr);
+    vm.syscall.handleSync(SystemOp.WriteBlock);
+    counts = getCounts();
+    assert(counts.vram > 0 && counts.gbuf === 0,
+        `WriteBlock(0x40) must draw directly to VRAM with copy mode, got VRAM=${counts.vram} GBUF=${counts.gbuf}`);
+    console.log(`WriteBlock(0x40): VRAM=${counts.vram}, GBUF=${counts.gbuf} -> PASS`);
+
+    // type=1: bit6=0 -> GBUF, draw mode 1 -> COPY
+    reset();
+    vm.push(60); vm.push(30); vm.push(11); vm.push(16); vm.push(1); vm.push(dataAddr);
+    vm.syscall.handleSync(SystemOp.WriteBlock);
+    counts = getCounts();
+    assert(counts.vram === 0 && counts.gbuf > 0,
+        `WriteBlock(1) must draw to GBUF, got VRAM=${counts.vram} GBUF=${counts.gbuf}`);
+    console.log(`WriteBlock(1): VRAM=${counts.vram}, GBUF=${counts.gbuf} -> PASS`);
+
+    // type=0: bit6=0 -> GBUF, draw mode 0 -> COPY (official lcmd=0 falls through)
+    reset();
+    vm.push(60); vm.push(30); vm.push(11); vm.push(16); vm.push(0); vm.push(dataAddr);
+    vm.syscall.handleSync(SystemOp.WriteBlock);
+    counts = getCounts();
+    assert(counts.vram === 0 && counts.gbuf > 0,
+        `WriteBlock(0) must draw to GBUF with copy mode, got VRAM=${counts.vram} GBUF=${counts.gbuf}`);
+    console.log(`WriteBlock(0): VRAM=${counts.vram}, GBUF=${counts.gbuf} -> PASS`);
+
     console.log("\nPASS: All graphics buffer-rule checks verified against official C VM semantics.");
 }
 

@@ -432,7 +432,10 @@ export class GraphicsEngine {
         const isBigFont = (type & 0x80) !== 0; // bit 7 = 1 -> big font (16), 0 -> small font (12)
         const toVram = (type & 0x40) !== 0;    // bit 6 = 1 -> VRAM (screen)
         const reverseDisplay = (type & 0x08) !== 0; // bit 3 = 1 -> reverse glyph
-        const drawMode = type & 0x07;          // 1:copy 2:not 3:or 4:and 5:xor
+        // Official `lcmd = a1 & 0xf`: 1:copy 2:not 3:or 4:and 5:xor; lcmd 0/6/7
+        // fall through to COPY in write_comm(). `(type & 0x07) || 1` maps 0 -> copy,
+        // so TextOut(..., 0x40, ...) (bit6=1, no draw mode) still renders.
+        const drawMode = (type & 0x07) || 1;  // 1:copy 2:not 3:or 4:and 5:xor
 
         const size = isBigFont ? 16 : 12;
         const offset = toVram ? this.getVramOffset() : this.getGbufOffset();
@@ -786,7 +789,10 @@ export class GraphicsEngine {
         const toVram = (type & 0x40) !== 0; // bit 6 = 1 -> VRAM
         const hFlip = (type & 0x20) !== 0; // bit 5 = 1 -> horizontal flip
         const reverseDisplay = (type & 0x08) !== 0; // bit 3 = 1 -> not
-        const drawMode = type & 0x07; // 1:copy 2:not 3:or 4:and 5:xor
+        // Official `lcmd = a1 & 0xf`: 1:copy 2:not 3:or 4:and 5:xor; lcmd 0/6/7
+        // fall through to COPY in write_comm(). `(type & 0x07) || 1` maps 0 -> copy,
+        // so WriteBlock(..., 0x40, ...) (bit6=1, no draw mode) still draws.
+        const drawMode = (type & 0x07) || 1;
 
         const offset = toVram ? this.getVramOffset() : this.getGbufOffset();
 
