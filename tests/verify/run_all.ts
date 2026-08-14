@@ -8,9 +8,9 @@ import fs from 'fs';
 import path from 'path';
 
 const KNOWN_ISSUES: Record<string, string> = {
-  'verify_docs_vm_stress.ts':
-    'decompiler round-trip loses control-flow fidelity (FLOW 238 -> 225 after decompile/recompile). ' +
-    'The VM run itself passes; this belongs to the decompiler milestone (closed-loop mandate).',
+  // Previously: 'verify_docs_vm_stress.ts': decompiler round-trip lost control-flow
+  // fidelity (FLOW 238 -> 225). Fixed by structured while/for/do-while recovery
+  // with break/continue support in the decompiler.
 };
 
 const dir = __dirname;

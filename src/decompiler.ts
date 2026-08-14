@@ -133,9 +133,21 @@ export class LavaXDecompiler {
             const addr = this.labelToAddr.get(label)!;
             if (!addrToName.has(addr)) addrToName.set(addr, `func_${label.substring(2)}`);
         }
-      } else if (t.startsWith('LD_G_') || t.startsWith('LEA_G_')) {
+      } else if (/^LD_G_[BWD]\s/.test(t) || /^LEA_G_[BWD]\s/.test(t)) {
+          // Direct global address load (LD_G_O_*/LEA_G_O_* are offset-indexed
+          // accesses whose base is on the stack — the numeric operand is an
+          // array offset, NOT a global address).
           const addr = parseInt(t.split(' ')[1]);
-          if (!globals.has(addr)) globals.set(addr, { size: 4 });
+          // Infer the variable width from the access kind: B=1, W=2, D=4.
+          // Byte accesses (`LD_G_B 0x34e2`) mean a `char` — misdeclaring them as
+          // `int` (4 bytes) shifts every later global's address on recompile.
+          const width = /_B$/.test(t) ? 1 : (/_W$/.test(t) ? 2 : 4);
+          const existing = globals.get(addr);
+          if (existing) {
+            if (existing.size > width) existing.size = width;
+          } else {
+            globals.set(addr, { size: width });
+          }
       } else if (t.startsWith('INIT')) {
           const parts = t.split(/\s+/);
           const addr = parseInt(parts[1]);
@@ -150,8 +162,17 @@ export class LavaXDecompiler {
         const parts = t.split(/\s+/), op = parts[0], args = parts.slice(1);
         if (op === 'PUSH_D' || op === 'PUSH_W') {
             const val = parseInt(args[0]);
-        const addr = val >= GLOBAL_RAM_START ? val : (val & 0xFFFF);
-        if (addr >= GLOBAL_RAM_START && addr < 0x20000 && !globals.has(addr)) globals.set(addr, { size: 4 });
+        // Strip handle type bits (0x10000/0x20000/0x40000) and the EBP flag
+        // (0x800000) before treating the value as an address — otherwise a
+        // BYTE-typed handle like 0x134da is mistaken for absolute address
+        // 0x134da instead of global 0x34da.
+        const hasHandleBits = !!(val & (HANDLE_BASE_EBP | HANDLE_TYPE_BYTE | HANDLE_TYPE_WORD | HANDLE_TYPE_DWORD));
+        const addr = hasHandleBits ? (val & 0xFFFF) : (val >= GLOBAL_RAM_START ? val : (val & 0xFFFF));
+        // Skip addresses that fall inside a known INIT array — they are array
+        // offsets (e.g. a WriteBlock data pointer), not independent globals.
+        const insideArray = Array.from(globals.entries()).some(([start, info]) =>
+          info.data && addr >= start && addr < start + info.size);
+        if (addr >= GLOBAL_RAM_START && addr < 0x20000 && !globals.has(addr) && !insideArray) globals.set(addr, { size: 4 });
         }
     });
 
@@ -202,6 +223,9 @@ export class LavaXDecompiler {
     const stripOuterParens = (expr: string) => {
       let value = expr.trim();
       while (value.startsWith('(') && value.endsWith(')')) {
+        // Never unwrap an assignment expression: `(g = 0)` inside an address
+        // like `*(&x + (g = 0))` becomes invalid C `*(&x + g = 0)` if stripped.
+        if (/(^|[^=<>!])=(?!=[^=])/.test(value) && !/^[-\d\s|]+$/.test(value)) break;
         let depth = 0;
         let balanced = true;
         for (let i = 0; i < value.length; i++) {
@@ -253,7 +277,22 @@ export class LavaXDecompiler {
 
     const resolveHandleNumber = (val: number) => {
       const hasHandleBits = !!(val & (HANDLE_BASE_EBP | HANDLE_TYPE_BYTE | HANDLE_TYPE_WORD | HANDLE_TYPE_DWORD));
+      // An address inside a known array (e.g. the data pointer of WriteBlock)
+      // must resolve to `g_array + offset`, NOT to an independent `g_<addr>`
+      // variable — otherwise the array is split into phantom scalars and the
+      // recompiled layout shifts.
+      const resolveInArray = (absolute: number): string | null => {
+        for (const [start, info] of globals.entries()) {
+          if (info.data && absolute >= start && absolute < start + info.size) {
+            const off = absolute - start;
+            return off === 0 ? `${getGlobalAddr(start)}` : `(${getGlobalAddr(start)} + ${off})`;
+          }
+        }
+        return null;
+      };
       if (!hasHandleBits && val >= GLOBAL_RAM_START) {
+        const inArray = resolveInArray(val);
+        if (inArray !== null) return inArray;
         return `g_${val.toString(16)}`;
       }
       const addr = val & 0xFFFF;
@@ -267,6 +306,8 @@ export class LavaXDecompiler {
         }
         return `local_${addr}`;
       }
+      const inArray = resolveInArray(addr);
+      if (inArray !== null) return inArray;
       if (globals.has(addr) || addr >= GLOBAL_RAM_START) return `g_${addr.toString(16)}`;
       return String(addr);
     };
@@ -275,6 +316,13 @@ export class LavaXDecompiler {
       if (!lit) return '0';
       const typed = parseTypedHandle(lit);
       if (typed) return typedHandle(typed.kind, resolveAddrLiteral(typed.expr));
+
+      // Assignment expressions nested inside addresses (e.g. `(g_2000 = 0)` used
+      // as an array index) must keep their parentheses — stripping them turns
+      // `*(&x + (g = 0))` into invalid C like `*(&x + g = 0)`.
+      if (/(^|[^=<>!])=(?!=[^=])/.test(lit) && !/^[-+\d\s|()]+$/.test(lit)) {
+        return lit;
+      }
 
       const directEval = evalOrExpression(lit);
       if (directEval !== null) return resolveHandleNumber(directEval);
@@ -327,14 +375,207 @@ export class LavaXDecompiler {
     };
 
     let emittedLabels = new Set<string>();
+    // Loop regions of the function currently being decompiled (set per function)
+    let loopRegions: LoopRegion[] = [];
+    // Labels referenced by jumps in the current function (goto targets must always be emitted)
+    let referencedLabels = new Set<string>();
 
-    const decompileBlock = (start: number, end: number, indent: string): string => {
+    // ---- Structured control-flow: pre-analyze loop regions for one function ----
+    // Returns loop regions ordered by start line. Each region describes a
+    // while/do-while loop produced by the compiler, so the linear scan in
+    // decompileBlock can emit `while/do-while/for` structures instead of gotos
+    // and translate inner `JMP` to the loop header/end into continue/break.
+    interface LoopRegion {
+      kind: 'while' | 'do-while';
+      startLine: number;    // while: the cond-check line; do-while: first body line
+      endLine: number;      // while: the L_end label line; do-while: the trailing JNZ line
+      startLabel: string;   // loop header label (continue target for while)
+      endLabel: string;     // loop end label (break target)
+      stepLine: number | null; // label line of the step section (for loops), if any
+      condLine: number;     // line of the condition jump instruction
+    }
+
+    const buildLoopRegions = (start: number, end: number): LoopRegion[] => {
+      const regions: LoopRegion[] = [];
+      for (let i = start; i <= end; i++) {
+        const t = lines[i].trim();
+        const parts = t.split(/\s+/);
+        const op = parts[0];
+        if (op !== 'JZ' && op !== 'JNZ') continue;
+        const target = parts[1];
+        const tAddr = this.labelToAddr.get(target);
+        if (tAddr === undefined) continue;
+        const targetLine = this.addrToLine.get(tAddr)!;
+
+        if (targetLine > i) {
+          // Forward jump: candidate while/for header `cond; JZ L_end; ...; JMP L_start`
+          const pT = lines[targetLine - 1]?.trim() || '';
+          if (!pT.startsWith('JMP')) continue;
+          const jL = pT.split(/\s+/)[1];
+          const jAddr = this.labelToAddr.get(jL);
+          if (jAddr === undefined) continue;
+          const jLine = this.addrToLine.get(jAddr)!;
+          if (jLine < i) {
+            // The loop-header label must be directly followed by the condition
+            // evaluation. If the code between the header and this JZ contains
+            // statement-level side effects (STORE/CALL/RET or the drawing/input
+            // syscalls), then this JZ is an `if` inside a `while(1)` body whose
+            // trailing JMP merely loops back — NOT a while loop header.
+            let pureCondition = true;
+            for (let k = jLine + 1; k < i; k++) {
+              const kt = lines[k].trim();
+              if (!kt) continue;
+              const kop = kt.split(/\s+/)[0];
+              if (kop === 'STORE' || kop === 'CALL' || kop === 'RET' || kop === 'EXIT' ||
+                  /^(WriteBlock|Delay|Inkey|CheckKey|getchar|GetWord|ClearScreen|Refresh|TextOut|Box|Line|Circle|Ellipse|Rectangle|Block|printf|putchar|memcpy|memset|memmove|strcpy|strcat|sprintf)$/.test(kop)) {
+                pureCondition = false;
+                break;
+              }
+            }
+            if (!pureCondition) continue;
+            // Step section: find the label nearest before the trailing JMP that
+            // still has instructions after it (for-loops: `L_FSTEP: i++; JMP L_start`).
+            // A bare label directly before the JMP (e.g. an if-else end label) or
+            // the loop-header label itself is NOT a step section.
+            let stepLine: number | null = null;
+            for (let k = targetLine - 2; k > jLine; k--) {
+              const lt = lines[k].trim();
+              if (lt.endsWith(':')) {
+                let hasBody = false;
+                for (let m = k + 1; m < targetLine - 1; m++) {
+                  const mt = lines[m].trim();
+                  if (mt && !mt.endsWith(':')) { hasBody = true; break; }
+                }
+                if (hasBody) { stepLine = k; break; }
+              }
+            }
+            regions.push({ kind: 'while', startLine: i, endLine: targetLine, startLabel: jL, endLabel: target, stepLine, condLine: i });
+          }
+        } else if (op === 'JNZ') {
+          // Backward jump: do-while tail `...; cond; JNZ L_start`
+          // Find the end label that follows this loop (first label after i)
+          let endLabel = '';
+          for (let k = i + 1; k <= end; k++) {
+            const lt = lines[k].trim();
+            if (lt.endsWith(':')) { endLabel = lt.slice(0, -1); break; }
+          }
+          regions.push({ kind: 'do-while', startLine: targetLine, endLine: i, startLabel: target, endLabel: endLabel || target, stepLine: null, condLine: i });
+        }
+      }
+      return regions;
+    };
+
+    // Nested regions only — build child lists per region (inclusive ranges)
+    const nestingOf = (regions: LoopRegion[]) => {
+      const children = new Map<LoopRegion, LoopRegion[]>();
+      for (const r of regions) children.set(r, []);
+      for (const r of regions) {
+        for (const o of regions) {
+          if (r === o) continue;
+          if (r.startLine < o.startLine && o.endLine < r.endLine) {
+            children.get(r)!.push(o);
+          }
+        }
+      }
+      for (const r of regions) {
+        // keep only the direct children (no other child contains them)
+        const direct = children.get(r)!.filter(o => !children.get(r)!.some(p => p !== o && p.startLine < o.startLine && o.endLine < p.endLine));
+        children.set(r, direct.sort((a, b) => a.startLine - b.startLine));
+      }
+      return children;
+    };
+
+    // Compute the condition expression of a do-while tail by simulating the
+    // expression stack over its body (statements are stack-balanced, so by the
+    // trailing JNZ the condition is the only thing left on the stack).
+    const computeDoWhileCond = (region: LoopRegion): string => {
+      const simStack: string[] = [];
+      let simPendingCond: string | null = null;
+      const simEmit = () => {};
+      for (let k = region.startLine; k <= region.condLine; k++) {
+        const st = lines[k].trim();
+        if (!st || st.endsWith(':') || st.startsWith('SPACE') || st.startsWith('INIT') || st.startsWith('F_FLAG')) continue;
+        const sp = st.split(/\s+/);
+        const sop = sp[0];
+        const sargs = sp.slice(1);
+        if (sop === 'POP') {
+          const nextOp = k + 1 <= region.condLine ? lines[k + 1].trim().split(/\s+/)[0] : '';
+          if (nextOp === 'JZ' || nextOp === 'JNZ') {
+            // POP+JZ/JNZ fusion: keep the condition for the jump
+            simPendingCond = normalizeCondition(simStack.pop());
+            continue;
+          }
+          if (simStack.length) simStack.pop();
+          continue;
+        }
+        if (sop === 'JZ' || sop === 'JNZ') {
+          const cond = simPendingCond ?? normalizeCondition(simStack.pop());
+          return cond;
+        }
+        const iSP = false;
+        this.handleOp(sop, sargs, simStack, simEmit, current!, iSP, resolveAddrLiteral, {
+          typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens,
+        });
+      }
+      return normalizeCondition(simStack.pop());
+    };
+
+    const decompileBlock = (start: number, end: number, indent: string, loops: Array<{ startLabel: string; endLabel: string; stepLine: number | null }> = []): string => {
       let bSrc = "";
       let pendingBranchCond: string | null = null;
       for (let i = start; i <= end; i++) {
+        // do-while: entering the loop body's first line consumes the whole loop
+        const doWhileRegion = loopRegions.find(r => r.kind === 'do-while' && r.startLine === i);
+        if (doWhileRegion) {
+          const cond = computeDoWhileCond(doWhileRegion);
+          const innerLoops = [...loops, { startLabel: doWhileRegion.startLabel, endLabel: doWhileRegion.endLabel, stepLine: null }];
+          const bodySrc = decompileBlock(i + 1, doWhileRegion.condLine - 1, indent + "  ", innerLoops);
+          bSrc += `${indent}do {\n${bodySrc}${indent}} while (${cond});\n`;
+          i = doWhileRegion.condLine; // trailing JNZ consumed by the do-while
+          continue;
+        }
+        // Skip the step section of an enclosing for-loop. The compiler may merge
+        // an empty `else` branch with the loop's step label, so a recursive body
+        // (e.g. an if-else `else` branch) can land inside the step region — those
+        // instructions were already hoisted into the for-header and must not be
+        // emitted again.
+        const curLoopTop = loops[loops.length - 1];
+        if (curLoopTop && curLoopTop.stepLine !== null) {
+          const endAddrTop = this.labelToAddr.get(curLoopTop.endLabel);
+          if (endAddrTop !== undefined) {
+            const stepEnd = this.addrToLine.get(endAddrTop)!;
+            if (i > curLoopTop.stepLine && i < stepEnd) {
+              i = stepEnd - 1; // skip step instructions and the trailing JMP
+              continue;
+            }
+          }
+        }
         const t = lines[i].trim();
         if (!t || t.startsWith('SPACE') || t.startsWith('INIT') || t.startsWith('F_FLAG')) continue;
         if (t.endsWith(':')) {
+          const label = t.slice(0, -1);
+          // Labels referenced by a remaining `goto` must always be emitted, even
+          // if the structured pass would otherwise consume them (loop header /
+          // step label). Otherwise recompilation fails with "Unknown label".
+          if (referencedLabels.has(label) && !emittedLabels.has(t)) {
+            emittedLabels.add(t);
+            bSrc += `${t}\n`;
+            continue;
+          }
+          // The step section of an enclosing for-loop has already been hoisted
+          // into the for-header — skip it entirely (it may leak into recursive
+          // bodies such as an if-else `else` branch).
+          const curLoop = loops[loops.length - 1];
+          if (curLoop && curLoop.stepLine !== null && i === curLoop.stepLine) {
+            const endAddr = this.labelToAddr.get(curLoop.endLabel);
+            if (endAddr !== undefined) {
+              const endLine = this.addrToLine.get(endAddr)!;
+              i = endLine - 1; // skip step instructions and the trailing JMP
+              continue;
+            }
+          }
+          // Skip the loop-header label line of an active while-loop (already consumed)
+          if (curLoop && t === `${curLoop.startLabel}:`) continue;
           if (emittedLabels.has(t)) continue;
           emittedLabels.add(t);
           bSrc += `${t}\n`;
@@ -482,41 +723,138 @@ export class LavaXDecompiler {
             continue;
           }
         }
+        // Structured control flow: while/for/do-while/if-else/break/continue
         if (op === 'JZ' || op === 'JNZ') {
           const rawCond = pendingBranchCond ?? normalizeCondition(stack.pop());
           pendingBranchCond = null;
-          const cond = op === 'JNZ' ? `!(${rawCond})` : rawCond;
+          const condFor = (invert: boolean) => invert ? `!(${rawCond})` : rawCond;
           const target = args[0], tAddr = this.labelToAddr.get(target);
-          if (tAddr !== undefined) {
-              const targetLine = this.addrToLine.get(tAddr)!;
-              // Backwards jump: this is a loop-back (do-while tail or break-less while).
-              // Do NOT set i backwards — that causes infinite reprocessing.
-              // Emit a do-while or goto based on condition.
-              if (targetLine <= i) {
-                const invertCond = op === 'JNZ' ? rawCond : `!(${rawCond})`;
-                // Check if this is a trivially-true condition (while(1))
-                const stripped = stripOuterParens(invertCond);
-                if (stripped === '1' || stripped === '-1' || stripped === 'true') {
-                  bSrc += `${indent}// loop back (while 1)\n`;
-                } else {
-                  bSrc += `${indent}if (${invertCond}) goto ${target}; // do-while back\n`;
-                }
-                continue;
-              }
-              const pT = lines[targetLine - 1]?.trim() || "";
-              if (pT.startsWith('JMP')) {
-                  const jL = pT.split(' ')[1], ja = this.labelToAddr.get(jL);
-                  if (ja !== undefined) {
-                      const jLine = this.addrToLine.get(ja)!;
-                      if (jLine < i) { bSrc += `${indent}while (${cond}) {\n${decompileBlock(i + 1, targetLine - 2, indent + "  ")}${indent}}\n`; i = targetLine - 1; continue; }
-                      if (jLine > targetLine) { bSrc += `${indent}if (${cond}) {\n${decompileBlock(i + 1, targetLine - 2, indent + "  ")}${indent}} else {\n${decompileBlock(targetLine + 1, jLine - 1, indent + "  ")}${indent}}\n`; i = jLine - 1; continue; }
+          if (tAddr === undefined) {
+            bSrc += `${indent}if (${condFor(op === 'JNZ')}) goto ${target};\n`;
+            continue;
+          }
+          const targetLine = this.addrToLine.get(tAddr)!;
+          if (targetLine > i) {
+            // Forward jump
+            const pT = lines[targetLine - 1]?.trim() || "";
+            if (pT.startsWith('JMP')) {
+              const jL = pT.split(/\s+/)[1];
+              const ja = this.labelToAddr.get(jL);
+              if (ja !== undefined) {
+                const jLine = this.addrToLine.get(ja)!;
+                if (jLine < i) {
+                  // while/for header: [init;] L_start: cond; JZ L_end; body; [step;] JMP L_start; L_end:
+                  // Only treat it as a loop if buildLoopRegions recognized it
+                  // (it enforces that the condition block is directly after the
+                  // header). Otherwise this JZ is an `if` inside a while(1) whose
+                  // trailing JMP merely loops back.
+                  const region = loopRegions.find(r => r.startLine === i && r.kind === 'while');
+                  if (!region) {
+                    const cond = condFor(op === 'JNZ');
+                    const thenSrc = decompileBlock(i + 1, targetLine - 1, indent + "  ", loops);
+                    bSrc += `${indent}if (${cond}) {\n${thenSrc}${indent}}\n`;
+                    i = targetLine - 1;
+                    continue;
                   }
+                  const stepLine = region.stepLine;
+                  // for-loop recovery: the statement right before the header label
+                  // (already emitted into bSrc) is the initializer; the step section
+                  // before the trailing JMP is the increment. Recover both so we can
+                  // emit a real `for` (whose continue must run the step — a plain
+                  // `while` would lose it).
+                  let initExpr: string | null = null;
+                  if (stepLine !== null) {
+                    const outLines = bSrc.split('\n');
+                    let o = outLines.length - 1;
+                    while (o >= 0 && !outLines[o].trim()) o--;
+                    // the loop-header label line emitted right after the init —
+                    // keep it if an outside `goto` still references it
+                    let headerLabel: string | null = null;
+                    if (o >= 0 && outLines[o].trim().endsWith(':')) {
+                      headerLabel = outLines[o].trim().slice(0, -1);
+                      o--;
+                    }
+                    while (o >= 0 && !outLines[o].trim()) o--;
+                    const lastStmt = o >= 0 ? outLines[o].trim() : '';
+                    if (/^[\w\[\].]+ = .+;?$/.test(lastStmt) && !lastStmt.includes('__lavptr_')) {
+                      initExpr = lastStmt.replace(/;$/, '');
+                      const keepLabel = headerLabel !== null && referencedLabels.has(headerLabel);
+                      bSrc = outLines.slice(0, o).join('\n');
+                      if (bSrc && !bSrc.endsWith('\n')) bSrc += '\n';
+                      if (keepLabel && headerLabel !== null) bSrc += `${indent}${headerLabel}:\n`;
+                    }
+                  }
+                  // extract the step expression from the step section
+                  let stepExpr: string | null = null;
+                  if (stepLine !== null) {
+                    const simStack: string[] = [];
+                    const simStmts: string[] = [];
+                    const simEmit = (s: string) => simStmts.push(s);
+                    for (let k = stepLine + 1; k < targetLine - 1; k++) {
+                      const kt = lines[k].trim();
+                      if (!kt) continue;
+                      const kp = kt.split(/\s+/);
+                      this.handleOp(kp[0], kp.slice(1), simStack, simEmit, current!, false, resolveAddrLiteral, {
+                        typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens,
+                      });
+                    }
+                    stepExpr = simStmts[simStmts.length - 1] ?? null;
+                  }
+                  const innerLoops = [...loops, { startLabel: jL, endLabel: target, stepLine }];
+                  if (initExpr !== null && stepExpr !== null) {
+                    // for-loop body excludes the step section (already hoisted into
+                    // the for-header), otherwise the step would run twice per iteration
+                    const bodyEnd = stepLine !== null ? stepLine - 1 : targetLine - 2;
+                    bSrc += `${indent}for (${initExpr}; ${condFor(op === 'JNZ')}; ${stepExpr}) {\n${decompileBlock(i + 1, bodyEnd, indent + "  ", innerLoops)}${indent}}\n`;
+                  } else {
+                    bSrc += `${indent}while (${condFor(op === 'JNZ')}) {\n${decompileBlock(i + 1, targetLine - 2, indent + "  ", innerLoops)}${indent}}\n`;
+                  }
+                  i = targetLine - 1; // leave the L_end label line for the outer scan
+                  continue;
+                }
+                if (jLine > targetLine) {
+                  // if-else: cond; JZ L_else; then...; JMP L_end; L_else: else...; L_end:
+                  const thenSrc = decompileBlock(i + 1, targetLine - 1, indent + "  ", loops);
+                  const elseSrc = decompileBlock(targetLine + 1, jLine - 1, indent + "  ", loops);
+                  bSrc += `${indent}if (${condFor(op === 'JNZ')}) {\n${thenSrc}${indent}} else {\n${elseSrc}${indent}}\n`;
+                  i = jLine - 1;
+                  continue;
+                }
               }
-              bSrc += `${indent}if (${cond}) {\n${decompileBlock(i + 1, targetLine - 1, indent + "  ")}${indent}}\n`;
-              i = targetLine - 1; continue;
+            }
+            // Plain if (no else): cond; JZ L_end; then...; L_end:
+            const thenSrc = decompileBlock(i + 1, targetLine - 1, indent + "  ", loops);
+            bSrc += `${indent}if (${condFor(op === 'JNZ')}) {\n${thenSrc}${indent}}\n`;
+            i = targetLine - 1;
+            continue;
+          } else {
+            // Backward jump not matched to a structured loop: fall back to goto
+            bSrc += `${indent}if (${condFor(op === 'JNZ')}) goto ${target};\n`;
+            continue;
           }
         }
-        if (op === 'JMP') { bSrc += `${indent}goto ${args[0]};\n`; continue; }
+        if (op === 'JMP') {
+          const target = args[0];
+          const curLoop = loops[loops.length - 1];
+          if (curLoop && target === curLoop.endLabel) {
+            bSrc += `${indent}break;\n`;
+            continue;
+          }
+          if (curLoop && target === curLoop.startLabel) {
+            bSrc += `${indent}continue;\n`;
+            continue;
+          }
+          if (curLoop && curLoop.stepLine !== null) {
+            // continue to the step section of a for-loop
+            const stepLabel = lines[curLoop.stepLine].trim().replace(/:$/, '');
+            if (target === stepLabel) {
+              bSrc += `${indent}continue;\n`;
+              continue;
+            }
+          }
+          bSrc += `${indent}goto ${target};\n`;
+          continue;
+        }
         const nO = i + 1 <= end ? lines[i+1].trim() : "";
         const iSP = op === 'STORE' && nO === 'POP';
         this.handleOp(
@@ -538,6 +876,17 @@ export class LavaXDecompiler {
         let sLine = this.addrToLine.get(addr)!, eLine = (idx + 1 < fAddrs.length) ? this.addrToLine.get(fAddrs[idx + 1])! - 1 : lines.length - 1;
         const info = functionInfo.get(addr)!;
       emittedLabels = new Set();
+      loopRegions = buildLoopRegions(sLine + 1, eLine);
+      // All labels referenced by jumps in this function — any label still
+      // reached by a `goto` in the output must be emitted (never consumed by
+      // the structured pass).
+      referencedLabels = new Set();
+      for (let k = sLine + 1; k <= eLine; k++) {
+        const kt = lines[k].trim();
+        if (/^(JMP|JZ|JNZ|CALL)\s+L_/.test(kt)) {
+          referencedLabels.add(kt.split(/\s+/)[1]);
+        }
+      }
         current = { name: info.name, locals: new Map(), params: info.params, returnsValue: info.returnsValue }; stack = [];
         let body = decompileBlock(sLine + 1, eLine, "  ");
         for (const match of body.matchAll(/\bl_(\d+)\b/g)) {
@@ -561,11 +910,48 @@ export class LavaXDecompiler {
       if (!globals.has(addr)) globals.set(addr, { size: 4 });
     });
 
+    // After collecting all globals, refine scalar types using address spacing:
+    // adjacent scalars with a 1-byte gap are `char`, 2-byte `int`, 4-byte `long`.
+    // This fixes byte variables that were only ever read via LD_G_D (a 4-byte
+    // read that spans several adjacent chars), which the access-width heuristic
+    // alone would misclassify as `long`.
+    {
+      const addrs = Array.from(globals.keys()).sort((a, b) => a - b);
+      for (let i = 0; i < addrs.length; i++) {
+        const info = globals.get(addrs[i])!;
+        if (info.data) continue; // arrays already sized by their INIT length
+        const nextAddr = addrs[i + 1];
+        if (nextAddr === undefined) continue;
+        const nextInfo = globals.get(nextAddr)!;
+        if (nextInfo.data) continue; // next is an array — cannot infer gap
+        const gap = nextAddr - addrs[i];
+        if (gap === 1) info.size = 1;
+        else if (gap === 2) info.size = 2;
+        else if (gap === 4) info.size = 4;
+        else if (gap > 4) {
+          // A gap larger than any scalar means this is an uninitialised array
+          // (e.g. a WriteBlock bitmap) that occupies the whole gap. Declare it
+          // as a byte array so the following globals stay address-aligned.
+          info.isArray = true;
+          info.size = gap;
+        }
+      }
+    }
+
     let src = "// Decompiled LavaX Source\n\n";
     Array.from(globals.keys()).sort((a, b) => a - b).forEach(addr => {
         const info = globals.get(addr)!;
-        if (info.data) src += `char g_${addr.toString(16)}[] = { ${info.data.map(b => '0x' + b.toString(16)).join(', ')} };\n`;
-        else src += `int g_${addr.toString(16)};\n`;
+        if (info.data) {
+          src += `char g_${addr.toString(16)}[] = { ${info.data.map(b => '0x' + b.toString(16)).join(', ')} };\n`;
+        } else if (info.isArray) {
+          src += `char g_${addr.toString(16)}[${info.size}];\n`;
+        } else if (info.size === 1) {
+          src += `char g_${addr.toString(16)};\n`;
+        } else if (info.size === 2) {
+          src += `int g_${addr.toString(16)};\n`;
+        } else {
+          src += `long g_${addr.toString(16)};\n`;
+        }
     });
     src += "\n";
     src += bodySrc;
@@ -586,6 +972,13 @@ export class LavaXDecompiler {
       return `l_${off}`;
     };
     const deref = (s: string | undefined) => helpers.formatStoreTarget(s);
+    // Resolve a numeric operand that is a global address (>= GLOBAL_RAM_START)
+    // to its symbol; leaves other operands untouched.
+    const resolveOperand = (s: string) => {
+      const n = parseInt(s, 10);
+      if (!isNaN(n) && n >= GLOBAL_RAM_START) return resolveAddr(s);
+      return s;
+    };
     const getAddr = (off: number) => { for (const [start, info] of func.locals.entries()) { if (off === start && info.isArray) return `l_${start}`; } return `&${getLocal(off)}`; };
     const directValuePattern = /^(g_[0-9a-f]+|l_\d+|p_\d+)(?:\[[^\]]+\])?$/;
     const buildIncDecExpr = (operand: string | undefined, delta: 1 | -1, postfix: boolean) => {
@@ -641,10 +1034,17 @@ export class LavaXDecompiler {
         break;
       }
       case 'POP': if (stack.length) { const v = resolveAddr(stack.pop())!; if (v.includes('(') || v.includes('=') || v.includes('++') || v.includes('--')) emit(v); } break;
-      case 'ADD': case 'SUB': case 'MUL': case 'DIV': case 'MOD': case 'AND': case 'OR': case 'XOR': case 'SHL': case 'SHR': case 'EQ': case 'NEQ': case 'LT': case 'GT': case 'LE': case 'GE': case 'L_AND': case 'L_OR': { const b = stack.pop() || "0", a = stack.pop() || "0"; const ops:any = {ADD:'+',SUB:'-',MUL:'*',DIV:'/',MOD:'%',AND:'&',OR:'|',XOR:'^',SHL:'<<',SHR:'>>',EQ:'==',NEQ:'!=',LT:'<',GT:'>',LE:'<=',GE:'>=',L_AND:'&&',L_OR:'||'}; stack.push(`(${a} ${ops[op]} ${b})`); break; }
+      case 'ADD': case 'SUB': case 'MUL': case 'DIV': case 'MOD': case 'AND': case 'OR': case 'XOR': case 'SHL': case 'SHR': case 'EQ': case 'NEQ': case 'LT': case 'GT': case 'LE': case 'GE': case 'L_AND': case 'L_OR': { const b = resolveOperand(stack.pop() || "0"), a = resolveOperand(stack.pop() || "0"); const ops:any = {ADD:'+',SUB:'-',MUL:'*',DIV:'/',MOD:'%',AND:'&',OR:'|',XOR:'^',SHL:'<<',SHR:'>>',EQ:'==',NEQ:'!=',LT:'<',GT:'>',LE:'<=',GE:'>=',L_AND:'&&',L_OR:'||'}; stack.push(`(${a} ${ops[op]} ${b})`); break; }
       case 'ADD_C': case 'SUB_C': case 'MUL_C': case 'DIV_C': case 'MOD_C': case 'SHL_C': case 'SHR_C': case 'EQ_C': case 'NEQ_C': case 'GT_C': case 'LT_C': case 'GE_C': case 'LE_C': {
         const a = stack.pop() || '0';
-        const imm = args[0] || '0';
+        let imm = args[0] || '0';
+        // A large immediate (>= GLOBAL_RAM_START) is a global address used in
+        // pointer arithmetic (e.g. `ADD_C 8796` for `g_225c + index`). Resolve it
+        // to the global symbol so the recompiled layout stays correct.
+        const immNum = parseInt(imm, 10);
+        if (!isNaN(immNum) && immNum >= GLOBAL_RAM_START) {
+          imm = resolveAddr(imm);
+        }
         const ops:any = {ADD_C:'+',SUB_C:'-',MUL_C:'*',DIV_C:'/',MOD_C:'%',SHL_C:'<<',SHR_C:'>>',EQ_C:'==',NEQ_C:'!=',GT_C:'>',LT_C:'<',GE_C:'>=',LE_C:'<='};
         stack.push(`(${a} ${ops[op]} ${imm})`);
         break;
