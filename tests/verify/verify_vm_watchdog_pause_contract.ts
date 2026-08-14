@@ -121,8 +121,17 @@ async function verifyEmptyInkeyPollingRequestsHostYield() {
     pollMs: 10,
   });
 
-  assert(result.status === 'paused', `empty Inkey/Getms loop must still pause eventually, got ${result.status}`);
-  assert(requested.some(ms => ms >= 8), 'empty input polling should request host-yield pacing before the watchdog fires');
+  // NOTE: the corrected contract — an empty input-polling loop must be PACED
+  // (host-yield every 32 polls) so the page stays responsive, but it must NOT
+  // be paused by the watchdog. Real LavaX games wait for input with the exact
+  // same hot-poll pattern (e.g. szmenu.c `while (Inkey() != 0); key = getchar();`),
+  // so pausing it would break menu screens that legitimately wait forever.
+  assert(requested.some(ms => ms >= 8), 'empty input polling should request host-yield pacing');
+  assert(result.status !== 'paused', 'empty Inkey/Getms loop must not be paused by the watchdog');
+  const pauseReason = result.pauseSnapshot?.reason;
+  const reasonKind = typeof pauseReason === 'object' ? pauseReason?.kind : pauseReason;
+  assert(reasonKind !== 'watchdog' && reasonKind !== 'watchdog_budget_exceeded',
+    'paced input polling must not be misclassified as a watchdog runaway');
 }
 
 async function main() {

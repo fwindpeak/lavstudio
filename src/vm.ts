@@ -73,6 +73,14 @@ export class LavaXVM {
   public keyBuffer: number[] = [];
   public heldKeys = new Uint8Array(256);
   public currentKeyDown: number = 0;
+  /**
+   * Last input mode requested through GetWord(mode):
+   * 0 = English, 1 = digits, 2 = Chinese (GBK), 3 = keep previous.
+   * Used to decide whether text sent via pushText() must be delivered as
+   * packed GBK values (Chinese mode) or as plain byte codes.
+   */
+  public getWordInputMode = 0;
+  private pendingText: string | null = null;
   private runLoopPromise: Promise<void> | null = null;
   private lastPauseSnapshot: VMPauseSnapshot | null = null;
   private recentLogs: string[] = [];
@@ -726,6 +734,8 @@ export class LavaXVM {
     this.keyBuffer = [];
     this.heldKeys.fill(0);
     this.currentKeyDown = 0;
+    this.getWordInputMode = 0;
+    this.pendingText = null;
     this.startTime = Date.now();
     this.resolveKeySignal = null;
     this.lastPauseSnapshot = null;
@@ -802,33 +812,50 @@ export class LavaXVM {
 
           const postSliceState = this.getState();
           if (postSliceState === 'waiting' || this.resolveKeySignal) {
+            // A wait is a clean break: the VM is idle, so watchdog counters must
+            // not accumulate across waits (a game that waits every frame must
+            // never be misclassified as a runaway loop).
+            this.consecutiveBusySlices = 0;
+            this.consecutiveNoProgressSlices = 0;
+            this.consecutiveTightLoopSlices = 0;
             await this.waitForSignal();
             if (this.getState() === 'waiting') {
               this.setState('running');
             }
           } else if (postSliceState === 'running') {
-            const madeProgress = (this.pc !== sliceStartPc) || (sliceOps > 128);
+            // "Progress" means the PC actually advanced. A loop that returns to
+            // the same PC (e.g. `JMP` to itself) is stuck no matter how many ops
+            // it executed inside the slice — previously `sliceOps > 128` made
+            // such tight loops look like progress, so the watchdog never fired.
+            const madeProgress = this.pc !== sliceStartPc;
             const slicePcWindow = Math.abs(this.pc - sliceStartPc);
             const stuckInTightLoop = madeProgress && slicePcWindow <= VM_TIGHT_LOOP_PC_WINDOW;
             if (exhaustedBudget) {
               const explicitlyYielded = requestedHostYieldMs > 0;
+              // Syscall-driven pacing (e.g. empty input polling via Inkey/
+              // CheckKey/Getms) is legitimate: it keeps the page responsive and
+              // must not count as a busy loop, otherwise menu screens waiting
+              // for input would get paused by the watchdog.
               if (explicitlyYielded) {
                 this.consecutiveBusySlices = 0;
               } else {
                 this.consecutiveBusySlices++;
               }
-              this.consecutiveNoProgressSlices = (madeProgress || explicitlyYielded) ? 0 : (this.consecutiveNoProgressSlices + 1);
+              this.consecutiveNoProgressSlices = (!madeProgress && !explicitlyYielded) ? (this.consecutiveNoProgressSlices + 1) : 0;
               this.consecutiveTightLoopSlices = stuckInTightLoop ? (this.consecutiveTightLoopSlices + 1) : 0;
+              const hitBusyLimit = this.consecutiveBusySlices >= VM_WATCHDOG_MAX_BUSY_SLICES;
               const hitNoProgressLimit = this.consecutiveNoProgressSlices >= VM_WATCHDOG_MAX_NO_PROGRESS_SLICES;
 
-              if (hitNoProgressLimit) {
+              if (hitNoProgressLimit || hitBusyLimit) {
                 const pc = this.pc - 1;
                 const opcode = pc < this.codeLength ? this.fd[pc] : null;
                 const opName = opcode !== null ? (Op[opcode] || SystemOp[opcode] || `0x${opcode.toString(16)}`) : 'EOF';
 
                 this.pause({
                   kind: 'watchdog',
-                  message: `Paused after ${this.consecutiveNoProgressSlices} no-progress slices (at PC 0x${pc.toString(16)}: ${opName})`,
+                  message: hitNoProgressLimit
+                    ? `Paused after ${this.consecutiveNoProgressSlices} no-progress slices (at PC 0x${pc.toString(16)}: ${opName})`
+                    : `Paused after ${this.consecutiveBusySlices} busy slices (at PC 0x${pc.toString(16)}: ${opName}) to keep the page responsive`,
                 });
               }
             } else {
@@ -1021,6 +1048,33 @@ export class LavaXVM {
       this.currentKeyDown = code;
       this.wakeUp();
     }
+  }
+
+  /**
+   * Deliver free-form text (typed or pasted) to the running program.
+   *
+   * The text is queued and converted into key codes lazily, the first time the
+   * program reads input (getchar/GetWord). This matters because GetWord's input
+   * mode (0=English, 2=Chinese) is only known once GetWord actually executes:
+   * - Chinese mode (mode=2): each GBK character is delivered as the packed
+   *   16-bit value `(trailByte << 8) | leadByte` (negative when sign-extended),
+   *   exactly what the official GetWord returns for Chinese input — programs
+   *   reassemble the character with `han[0]=c; han[1]=c>>8`.
+   * - Otherwise: bytes are delivered one at a time (getchar-style).
+   *
+   * This bypasses the held-key dedup of pushKey() so repeated codes are never
+   * dropped.
+   */
+  pushText(text: string) {
+    this.pendingText = (this.pendingText ?? '') + text;
+    this.wakeUp();
+  }
+
+  /** Consume (and clear) any queued text input. */
+  takePendingText(): string | null {
+    const pending = this.pendingText;
+    this.pendingText = null;
+    return pending;
   }
 
   releaseKey(code: number) {

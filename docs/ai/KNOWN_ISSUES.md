@@ -17,15 +17,32 @@
 
 ---
 
-### GFX-001: 绘图缓冲区规则（待验证）
-- **状态**: ⚠️ 待验证
+### GFX-001: 绘图缓冲区规则
+- **状态**: ✅ 已修复 (2026-05 轮次，按官方 C VM `no_buf` 语义逐项核对)
 - **模块**: GraphicsEngine, SyscallHandler
-- **当前实现**: 
-  - `Point`, `Line`, `Box`, `Circle`, `Ellipse`, `GetBlock`: 使用 "Rule A"（bit 6=1 → GBUF）
-  - `TextOut`, `WriteBlock`, `FillArea`: 使用 "Rule B"（bit 6=1 → VRAM），已做翻转处理
-- **问题**: 文档说明和实现是否完全匹配需要测试验证
-- **测试方法**: 运行 `tests/verify_graphics_rules.ts` 检查各函数行为
-- **如果发现问题**: 需要检查具体哪个函数的 mode 处理不正确
+- **修复内容**（对照官方 `docs/ref_prjs/LavaXVM/lava.c`）:
+  - `Point` / `Line` / `Circle` / `Ellipse`: bit6=1 → GBUF，bit6=0 → VRAM（与官方 `no_buf=(mode&0x40)^0x40` 一致，原本正确）
+  - `Block` / `Rectangle`: bit6=1 → VRAM，bit6=0 → GBUF（官方 `no_buf=mode&0x40`；此前强制 GBUF 是错的）
+  - `Box`: 始终画 VRAM（官方 `no_buf=0x40`；此前按 bit6 选择是错的）
+  - `TextOut` / `WriteBlock` / `GetBlock`: bit6=1 → VRAM（原本正确，保持）
+- **测试**: `tests/verify/verify_graphics_rules.ts`、`tests/verify/verify_drawing.ts` 已按官方语义重写并加断言
+
+---
+
+### VM-003: 死循环 watchdog 回归（已修复）
+- **状态**: ✅ 已修复 (2026-05 轮次)
+- **模块**: VM (`src/vm.ts` run loop)
+- **根因**: a334694 引入 `madeProgress = (pc!==sliceStartPc) || (sliceOps>128)`，使同 PC 紧密循环被误判为"有进度"；a22ade5 又移除了 busy 限制触发。结果 `JMP` 自循环永不暂停，只能靠外部超时。
+- **修复**: `madeProgress = pc !== sliceStartPc`；恢复 no-progress + busy 双检测；waiting 状态重置计数器；空输入轮询（Inkey/Getms）通过 `requestHostYield` 限速但不触发暂停（兼容真实游戏的输入等待循环，如 szmenu.c 的 KeyPause）。
+- **测试**: `tests/verify/verify_vm_watchdog_pause_contract.ts`（暂停快照不可变、rAF 让步、等待不误判、轮询限速不误暂停四项契约）
+
+---
+
+### IN-001: GetWord 中文输入（已修复）
+- **状态**: ✅ 已修复 (2026-05 轮次)
+- **模块**: VM (`src/vm.ts` pushText/takePendingText), SyscallHandler (flushPendingText), worker ('pushText' 消息), UI (Device 文本输入框)
+- **说明**: GetWord(2) 中文模式下，通过 `pushText()` 输入的文本按 GBK 编码打包为 `(trailByte<<8)|leadByte` 的带符号 16 位值（官方 GetWord 文档示例 `han[0]=c; han[1]=c>>8` 可正确还原汉字）；英文/数字模式按 ASCII 字节投递。文本先缓存、程序真正读输入时再按 mode 转换，避免启动时序问题。UI 增加"文本输入"框，支持系统输入法输入中文。
+- **测试**: 官方 GetWord 文档示例程序（中文/英文两种输入）验证通过
 
 ---
 

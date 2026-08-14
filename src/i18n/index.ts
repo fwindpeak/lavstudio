@@ -58,6 +58,8 @@ const en = {
   vmStatus: 'VM Status',
   pauseReason: 'Reason',
   waitingForInput: 'Waiting for input',
+  textInputPlaceholder: 'Type/paste text (Chinese OK), Enter to send',
+  send: 'Send',
 
   // FileManager
   vfsExplorer: 'VFS Explorer',
@@ -166,6 +168,8 @@ const zhCN: TranslationDictionary = {
   vmStatus: '虚拟机状态',
   pauseReason: '原因',
   waitingForInput: '等待输入',
+  textInputPlaceholder: '输入/粘贴文本（支持中文），回车发送',
+  send: '发送',
 
   // FileManager
   vfsExplorer: '虚拟文件系统',

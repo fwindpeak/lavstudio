@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Monitor, PauseCircle, Play, Square, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Monitor, PauseCircle, Play, Send, Square, Trash2 } from 'lucide-react';
 import { SoftKeyboard, getKeyCode } from './SoftKeyboard';
 import { useI18n } from '../i18n';
 import type { VmLifecycleState, VmPauseDiagnostics } from '../hooks/useLavaVM';
@@ -8,6 +8,7 @@ interface DeviceProps {
     screen: ImageData | null;
     onKeyPress: (code: number) => void;
     onKeyRelease?: (code: number) => void;
+    onSendText?: (text: string) => void;
     onStop: () => void;
     onResume: () => void;
     isRunning: boolean;
@@ -37,6 +38,7 @@ export const Device: React.FC<DeviceProps> = ({
     screen,
     onKeyPress,
     onKeyRelease,
+    onSendText,
     onStop,
     onResume,
     isRunning,
@@ -46,7 +48,17 @@ export const Device: React.FC<DeviceProps> = ({
     pauseDiagnostics,
 }) => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const [textInput, setTextInput] = useState('');
+    const textInputRef = useRef<HTMLInputElement>(null);
     const { t } = useI18n();
+
+    const sendText = () => {
+        const text = textInput.trim();
+        if (!text) return;
+        onSendText?.(text);
+        setTextInput('');
+        textInputRef.current?.focus();
+    };
 
     const statusLabel = useMemo(() => {
         switch (lifecycleState) {
@@ -172,6 +184,31 @@ export const Device: React.FC<DeviceProps> = ({
                         } : undefined}
                     />
                 </div>
+
+                {onSendText && (
+                    <div className={`mt-3 flex items-center gap-2 w-full transition-opacity ${canAcceptInput ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
+                        <input
+                            ref={textInputRef}
+                            value={textInput}
+                            onChange={(e) => setTextInput(e.target.value)}
+                            onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === 'Enter') sendText();
+                            }}
+                            placeholder={t('textInputPlaceholder')}
+                            className="flex-1 min-w-0 bg-neutral-800/90 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-neutral-500 outline-none focus:border-white/30 font-mono"
+                            aria-label={t('textInputPlaceholder')}
+                        />
+                        <button
+                            onClick={sendText}
+                            disabled={!textInput.trim()}
+                            className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-40 text-xs font-black uppercase tracking-wider text-white transition-all"
+                        >
+                            <Send size={14} className="text-blue-400" />
+                            {t('send')}
+                        </button>
+                    </div>
+                )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-5 w-full mt-auto">

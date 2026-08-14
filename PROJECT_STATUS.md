@@ -1,6 +1,6 @@
 # 🌋 LavStudio 项目状态文档
 
-> 文档更新时间: 2026-04-13
+> 文档更新时间: 2026-05-11 (VM 修复轮)
 > 项目路径: /Users/guokai/code/myprj/LavStudio
 
 ---
@@ -88,8 +88,14 @@ LavStudio 是一个基于 Web 的 LavaX 平台集成开发环境 (IDE) 和模拟
 5. **类型转换** - 显式类型转换 (int)x 实现不完整
 
 ### 虚拟机问题
-1. **栈溢出检查** - 尚缺少主动的栈上界检查
-2. **音频系统调用未实现** - 如 PlayFile、PlayWordVoice 等
+1. **栈溢出检查** - 尚缺少主动的栈上界检查（push() 已有上限抛错，但未做软性告警）
+2. **音频系统调用未实现** - 如 PlayFile、PlayWordVoice 等（浏览器环境静默忽略）
+
+### 已修复（2026-05 轮次）
+1. ✅ **死循环 watchdog 回归** - 修复了 a334694/a22ade5 引入的回归：`JMP` 自循环不再触发暂停（`madeProgress` 误把 `sliceOps>128` 当进度、busy 限制被移除）。已恢复 no-progress + busy 双检测，waiting 时重置计数器，空输入轮询（Inkey/Getms）保持"限速不暂停"以兼容真实游戏等待输入。
+2. ✅ **GetWord 中文输入** - VM 层实现 `pushText()`：GetWord(2) 中文模式下把 GBK 字符打包为 `(trail<<8)|lead` 的带符号 16 位值（与官方 GetWord 文档一致，`han[0]=c; han[1]=c>>8`）；英文/数字模式按 ASCII 字节投递。UI 增加文本输入框（支持系统输入法中文）。
+3. ✅ **绘图缓冲区语义对齐官方 C VM** - Block/Rectangle 的 bit6=1 改为画 VRAM（官方 `no_buf=a1&0x40`）；Box 始终画 VRAM（官方 `no_buf=0x40`）；Point/Line/Circle/Ellipse 保持 bit6=1→GBUF。`verify_graphics_rules.ts` 与 `verify_drawing.ts` 已按官方语义重写并加断言。
+4. ✅ **verify 回归测试接入** - 新增 `bun run test:verify`（`tests/verify/run_all.ts`）并挂入 GitHub Pages CI；已知问题（反编译闭环）以 WARNING 形式列出，不影响部署。
 
 ### IDE 问题
 1. **调试功能** - 缺少断点、单步执行等高级调试功能
@@ -99,7 +105,7 @@ LavStudio 是一个基于 Web 的 LavaX 平台集成开发环境 (IDE) 和模拟
 ## 🎯 目标优先级
 
 ### 🔴 高优先级
-1. **完善反编译器** - 实现控制流结构化，生成可读性更高的 C 代码
+1. **完善反编译器** - 实现控制流结构化，生成可读性更高的 C 代码（当前闭环测试 `verify_docs_vm_stress` 的反编译→重编译环节 FLOW 值从 238 漂移到 225，属于此问题）
 2. **编译器兼容性** - 确保生成的 .lav 文件与官方环境完全兼容
 
 ---

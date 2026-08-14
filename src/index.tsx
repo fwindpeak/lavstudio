@@ -150,6 +150,7 @@ export function App() {
     resume,
     pushKey,
     releaseKey,
+    sendText,
     vm,
     compiler,
     assembler,
@@ -704,6 +705,7 @@ export function App() {
                 screen={screen}
                 onKeyPress={pushKey}
                 onKeyRelease={releaseKey}
+                onSendText={sendText}
                 onStop={stop}
                 onResume={handleResume}
                 isRunning={running}

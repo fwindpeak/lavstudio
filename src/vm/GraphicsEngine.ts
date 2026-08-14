@@ -548,9 +548,8 @@ export class GraphicsEngine {
         if (toVram) this.flushScreen();
     }
 
-    private drawPixelStupid(x: number, y: number, type: number, forceGbuf: boolean = false) {
+    private drawPixelStupid(x: number, y: number, type: number, toGbuf: boolean) {
         if (x < 0 || x >= SCREEN_WIDTH || y < 0 || y >= SCREEN_HEIGHT) return;
-        const toGbuf = forceGbuf || ((type & 0x40) !== 0);
         const offset = toGbuf ? this.getGbufOffset() : this.getVramOffset();
         const drawMode = type & 0x07;
 
@@ -592,7 +591,8 @@ export class GraphicsEngine {
     }
 
     public Point(x: number, y: number, type: number) {
-        this.drawPixelStupid(x, y, type, false);
+        // Official: bit6=1 -> GBUF, bit6=0 -> VRAM (direct screen)
+        this.drawPixelStupid(x, y, type, (type & 0x40) !== 0);
         if ((type & 0x40) === 0) this.flushScreen();
     }
 
@@ -613,7 +613,8 @@ export class GraphicsEngine {
         let err = dx - dy;
         let cx = x0, cy = y0;
         while (true) {
-            this.drawPixelStupid(cx, cy, type, false);
+            // Official: bit6=1 -> GBUF, bit6=0 -> VRAM
+            this.drawPixelStupid(cx, cy, type, (type & 0x40) !== 0);
             if (cx === x1 && cy === y1) break;
             const e2 = 2 * err;
             if (e2 > -dy) { err -= dy; cx += sx; }
@@ -633,6 +634,7 @@ export class GraphicsEngine {
         if (fill) {
             for (let y = minY; y <= maxY; y++) {
                 for (let x = minX; x <= maxX; x++) {
+                    // Official: Box always draws directly to the screen (VRAM)
                     this.drawPixelStupid(x, y, type, false);
                 }
             }
@@ -648,7 +650,7 @@ export class GraphicsEngine {
                 this.drawPixelStupid(Math.min(SCREEN_WIDTH - 1, Math.max(0, maxX)), y, type, false);
             }
         }
-        if ((type & 0x40) === 0) this.flushScreen();
+        this.flushScreen();
     }
 
     public Block(x0: number, y0: number, x1: number, y1: number, type: number) {
@@ -661,9 +663,11 @@ export class GraphicsEngine {
 
         for (let y = minY; y <= maxY; y++) {
             for (let x = minX; x <= maxX; x++) {
-                this.drawPixelStupid(x, y, type, true);
+                // Official: bit6=1 -> VRAM, bit6=0 -> GBUF (back buffer)
+                this.drawPixelStupid(x, y, type, (type & 0x40) === 0);
             }
         }
+        if ((type & 0x40) !== 0) this.flushScreen();
     }
 
     public Rectangle(x0: number, y0: number, x1: number, y1: number, type: number) {
@@ -673,13 +677,15 @@ export class GraphicsEngine {
         const maxY = Math.max(y0, y1);
 
         for (let x = minX; x <= maxX; x++) {
-            this.drawPixelStupid(x, minY, type, true);
-            this.drawPixelStupid(x, maxY, type, true);
+            // Official: bit6=1 -> VRAM, bit6=0 -> GBUF (back buffer)
+            this.drawPixelStupid(x, minY, type, (type & 0x40) === 0);
+            this.drawPixelStupid(x, maxY, type, (type & 0x40) === 0);
         }
         for (let y = minY; y <= maxY; y++) {
-            this.drawPixelStupid(minX, y, type, true);
-            this.drawPixelStupid(maxX, y, type, true);
+            this.drawPixelStupid(minX, y, type, (type & 0x40) === 0);
+            this.drawPixelStupid(maxX, y, type, (type & 0x40) === 0);
         }
+        if ((type & 0x40) !== 0) this.flushScreen();
     }
 
     public Circle(xc: number, yc: number, r: number, fill: number, type: number) {
@@ -695,21 +701,22 @@ export class GraphicsEngine {
                 const startX = Math.max(-dx, -xc);
                 const endX = Math.min(dx, SCREEN_WIDTH - 1 - xc);
                 for (let x = startX; x <= endX; x++) {
-                    this.drawPixelStupid(xc + x, yc + y, type, false);
+                    // Official: bit6=1 -> GBUF, bit6=0 -> VRAM
+                    this.drawPixelStupid(xc + x, yc + y, type, (type & 0x40) !== 0);
                 }
             }
         } else {
             let x = 0, y = r;
             let d = 3 - 2 * r;
             const drawP = (cx: number, cy: number, px: number, py: number) => {
-                this.drawPixelStupid(cx + px, cy + py, type, false);
-                this.drawPixelStupid(cx - px, cy + py, type, false);
-                this.drawPixelStupid(cx + px, cy - py, type, false);
-                this.drawPixelStupid(cx - px, cy - py, type, false);
-                this.drawPixelStupid(cx + py, cy + px, type, false);
-                this.drawPixelStupid(cx - py, cy + px, type, false);
-                this.drawPixelStupid(cx + py, cy - px, type, false);
-                this.drawPixelStupid(cx - py, cy - px, type, false);
+                this.drawPixelStupid(cx + px, cy + py, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx - px, cy + py, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx + px, cy - py, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx - px, cy - py, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx + py, cy + px, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx - py, cy + px, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx + py, cy - px, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx - py, cy - px, type, (type & 0x40) !== 0);
             };
             drawP(xc, yc, x, y);
             while (y >= x) {
@@ -735,7 +742,8 @@ export class GraphicsEngine {
                 const startX = Math.max(-dx, -xc);
                 const endX = Math.min(dx, SCREEN_WIDTH - 1 - xc);
                 for (let x = startX; x <= endX; x++) {
-                    this.drawPixelStupid(xc + x, yc + y, type, false);
+                    // Official: bit6=1 -> GBUF, bit6=0 -> VRAM
+                    this.drawPixelStupid(xc + x, yc + y, type, (type & 0x40) !== 0);
                 }
             }
         } else {
@@ -745,10 +753,10 @@ export class GraphicsEngine {
             let dx = 2 * b2 * x, dy = 2 * a2 * y;
 
             const drawP = (cx: number, cy: number, px: number, py: number) => {
-                this.drawPixelStupid(cx + px, cy + py, type, false);
-                this.drawPixelStupid(cx - px, cy + py, type, false);
-                this.drawPixelStupid(cx + px, cy - py, type, false);
-                this.drawPixelStupid(cx - px, cy - py, type, false);
+                this.drawPixelStupid(cx + px, cy + py, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx - px, cy + py, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx + px, cy - py, type, (type & 0x40) !== 0);
+                this.drawPixelStupid(cx - px, cy - py, type, (type & 0x40) !== 0);
             };
 
             while (dx < dy) {

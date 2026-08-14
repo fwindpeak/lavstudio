@@ -24,8 +24,10 @@ export interface ILavaXVM {
     currentKeyDown: number;
     delayUntil: number;
     rngSeed: number;
+    getWordInputMode: number;
     wakeUp(): void;
     requestHostYield(ms: number): void;
+    takePendingText(): string | null;
 }
 
 const LTRUE = -1;
@@ -88,6 +90,44 @@ export class SyscallHandler {
         return 0;
     }
 
+    /**
+     * Convert any text queued via pushText() into key codes for the program.
+     * Must be called when the program actually reads input, because GetWord's
+     * input mode is only known at that point:
+     * - packChinese=true (GetWord mode=2): each GBK char -> packed 16-bit value
+     *   `(trailByte << 8) | leadByte` (negative when sign-extended), matching
+     *   the official GetWord docs (`han[0]=c; han[1]=c>>8;`).
+     * - packChinese=false: raw bytes one at a time (getchar-style).
+     */
+    private flushPendingText(packChinese: boolean) {
+        const text = this.vm.takePendingText();
+        if (!text) return;
+        let bytes: Uint8Array;
+        try {
+            bytes = iconv.encode(text, 'gbk');
+        } catch {
+            bytes = new TextEncoder().encode(text);
+        }
+        if (bytes.length === 0) return;
+
+        if (packChinese) {
+            for (let i = 0; i < bytes.length; i++) {
+                const b = bytes[i];
+                if (b >= 0x81 && i + 1 < bytes.length) {
+                    const packed = ((bytes[i + 1] << 8) | b) << 16 >> 16;
+                    this.vm.keyBuffer.push(packed);
+                    i++;
+                } else {
+                    this.vm.keyBuffer.push(b);
+                }
+            }
+        } else {
+            for (let i = 0; i < bytes.length; i++) {
+                this.vm.keyBuffer.push(bytes[i]);
+            }
+        }
+    }
+
     private allocOfficialFileHandle(internalHandle: number): number {
         for (let slot = 0x80; slot <= 0x82; slot++) {
             if (!this.fileHandleSlots.has(slot)) {
@@ -127,7 +167,18 @@ export class SyscallHandler {
 
         // Async triggers
         if (op === SystemOp.getchar || op === SystemOp.GetWord) {
-            if (vm.keyBuffer.length === 0) return undefined;
+            if (vm.keyBuffer.length === 0) {
+                // Text may have been sent (pushText) before this call — convert it
+                // now so the program can consume it. GetWord packs GBK only when
+                // its mode argument (still on the stack) requests Chinese input.
+                if (op === SystemOp.GetWord) {
+                    const peekedMode = vm.sp > 0 ? vm.stk[vm.sp - 1] : vm.getWordInputMode;
+                    this.flushPendingText(peekedMode === 2);
+                } else {
+                    this.flushPendingText(false);
+                }
+                if (vm.keyBuffer.length === 0) return undefined;
+            }
         }
         if (op === SystemOp.Delay) {
             const now = Date.now();
@@ -403,6 +454,7 @@ export class SyscallHandler {
                 vm.rngSeed = vm.pop() | 0;
                 return null;
             case SystemOp.getchar: {
+                this.flushPendingText(false);
                 if (vm.keyBuffer.length === 0) return undefined;
                 this.noteInputPolling(true);
                 return vm.keyBuffer.shift()!;
@@ -803,7 +855,13 @@ export class SyscallHandler {
                 return null;
             }
             case SystemOp.GetWord: {
-                vm.pop(); // mode argument is ignored by the official C VM path
+                const mode = vm.pop(); // input mode: 0=English 1=digits 2=Chinese 3=keep
+                // Remember the mode so subsequent text input (flushPendingText)
+                // can deliver packed GBK values when Chinese input is requested.
+                if (mode !== 3) {
+                    vm.getWordInputMode = mode & 0xFF;
+                }
+                this.flushPendingText(mode === 2);
                 if (vm.keyBuffer.length === 0) return undefined;
                 this.noteInputPolling(true);
                 return vm.keyBuffer.shift()!;

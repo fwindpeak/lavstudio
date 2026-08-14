@@ -127,5 +127,8 @@ workerScope.onmessage = async (event: MessageEvent<LavaVmWorkerRequest>) => {
     case 'releaseKey':
       currentVm?.releaseKey(message.code);
       return;
+    case 'pushText':
+      currentVm?.pushText(message.text);
+      return;
   }
 };

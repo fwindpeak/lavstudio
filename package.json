@@ -11,7 +11,9 @@
     "test:compiler": "bun tests/verify/verify_compiler_regressions.ts",
     "test:vm": "bun tests/test_vm_ops.ts",
     "test:graphics": "bun tests/verify/verify_graphics_rules.ts",
-    "test:full": "bun tests/full_test.ts"
+    "test:full": "bun tests/full_test.ts",
+    "test:verify": "bun tests/verify/run_all.ts",
+    "test:all": "bun run test:simple && bun run test:compiler && bun run test:vm && bun run test:graphics && bun run test:full && bun run test:verify"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

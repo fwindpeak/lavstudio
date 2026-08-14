@@ -11,7 +11,8 @@ export type LavaVmWorkerRequest =
   | { type: 'stop' }
   | { type: 'resume' }
   | { type: 'pushKey'; code: number }
-  | { type: 'releaseKey'; code: number };
+  | { type: 'releaseKey'; code: number }
+  | { type: 'pushText'; text: string };
 
 export type LavaVmWorkerEvent =
   | { type: 'ready' }

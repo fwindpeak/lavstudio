@@ -403,6 +403,14 @@ export function useLavaVM(onLog: (msg: string) => void) {
         workerRef.current?.postMessage({ type: 'releaseKey', code } satisfies LavaVmWorkerRequest);
     }, []);
 
+    const sendText = useCallback((text: string) => {
+        if (!INPUT_READY_STATES.has(lifecycleRef.current)) {
+            return;
+        }
+        blockedInputStateRef.current = null;
+        workerRef.current?.postMessage({ type: 'pushText', text } satisfies LavaVmWorkerRequest);
+    }, []);
+
     const clearLogs = useCallback(() => {
         setLogs([]);
     }, []);
@@ -421,6 +429,7 @@ export function useLavaVM(onLog: (msg: string) => void) {
         resume,
         pushKey,
         releaseKey,
+        sendText,
         vm,
         compiler,
         assembler,
