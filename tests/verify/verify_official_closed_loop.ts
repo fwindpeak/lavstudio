@@ -34,16 +34,22 @@ function makeVm() {
   return vm;
 }
 
-async function runBinary(bin: Uint8Array, timeoutMs = 500): Promise<{ state: string; vram: string; text: string }> {
+export async function runBinary(bin: Uint8Array, timeoutMs = 500): Promise<{ state: string; vram: string; text: string }> {
   const vm = makeVm();
   vm.load(bin);
-  const timer = setTimeout(() => vm.stop(), timeoutMs);
   const keys = [27, 13, 20, 21, 22, 23];
   let ki = 0;
-  const injector = setInterval(() => { if (ki < keys.length) vm.pushKey(keys[ki++]); }, 50);
-  await vm.run();
-  clearTimeout(timer);
-  clearInterval(injector);
+  let steps = 0;
+  
+  while (steps < 200) {
+    if (steps % 10 === 0 && ki < keys.length) {
+      vm.pushKey(keys[ki++]);
+    }
+    const state = vm.run(1000);
+    steps++;
+    if (state === 'stopped' || state === 'faulted') break;
+  }
+  
   return {
     state: vm.state,
     vram: JSON.stringify(Array.from(vm.memory.subarray(VRAM_OFFSET, VRAM_OFFSET + 1600))),

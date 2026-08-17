@@ -1,0 +1,20 @@
+--- src/decompiler.ts
++++ src/decompiler.ts
+@@ -211,7 +211,7 @@
+         // (0x800000) before treating the value as an address — otherwise a
+         // BYTE-typed handle like 0x134da is mistaken for absolute address
+         // 0x134da instead of global 0x34da.
+-        const hasHandleBits = !!(val & (HANDLE_BASE_EBP | HANDLE_TYPE_BYTE | HANDLE_TYPE_WORD | HANDLE_TYPE_DWORD));
++        const hasHandleBits = val > 0 && !!(val & (HANDLE_BASE_EBP | HANDLE_TYPE_BYTE | HANDLE_TYPE_WORD | HANDLE_TYPE_DWORD));
+         const addr = hasHandleBits ? (val & 0xFFFF) : (val >= GLOBAL_RAM_START ? val : (val & 0xFFFF));
+         // Skip addresses that fall inside a known INIT array — they are array
+         // offsets (e.g. a WriteBlock data pointer), not independent globals.
+@@ -341,7 +341,7 @@
+         return `g_${val.toString(16)}`;
+       }
+       const addr = val & 0xFFFF;
+-      const isEBP = !!(val & HANDLE_BASE_EBP);
++      const isEBP = val > 0 && !!(val & HANDLE_BASE_EBP);
+       if (isEBP) {
+         if (current) {
+           const pLimit = 5 + current.params * 4;

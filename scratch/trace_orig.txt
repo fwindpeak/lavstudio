@@ -1,0 +1,45 @@
+0: INIT 
+1: INIT 
+2: INIT 
+3: INIT 
+4: INIT 
+5: INIT 
+6: INIT 
+7: INIT 
+8: INIT 
+9: INIT 
+10: INIT 
+11: INIT 
+12: INIT 
+13: INIT 
+14: INIT 
+15: INIT 
+16: INIT 
+17: SPACE 
+18: JMP 
+19: FUNC 
+20: PUSH_D 134e2
+21: PUSH_B 3f
+22: STORE stk[0]=134e2 stk[1]=3f
+23: POP 
+24: PUSH_D 134e4
+25: PUSH_B 0
+26: STORE stk[0]=134e4 stk[1]=0
+27: POP 
+28: PUSH_D 134ee
+29: PUSH_B 1
+30: STORE stk[0]=134ee stk[1]=1
+31: POP 
+32: PUSH_D 134ef
+33: PUSH_B 0
+34: STORE stk[0]=134ef stk[1]=0
+35: POP 
+36: PUSH_D 134e1
+37: PUSH_B 2d
+38: STORE stk[0]=134e1 stk[1]=2d
+39: POP 
+40: CALL 
+41: FUNC 
+42: PUSH_W 3396
+43: ChDir 
+44: L_NOT 

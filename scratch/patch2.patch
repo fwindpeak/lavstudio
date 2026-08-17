@@ -1,0 +1,10 @@
+--- src/decompiler.ts
++++ src/decompiler.ts
+@@ -340,6 +340,7 @@
+         if (inArray !== null) return inArray;
+         return `g_${val.toString(16)}`;
+       }
++      if (val === -8) console.log(`DEBUG: val=-8 addr=${val & 0xFFFF} globalEnd=${globalEnd} globals.has(65528)=${globals.has(65528)} globals.has(0xfff8)=${globals.has(0xfff8)}`);
+       const addr = val & 0xFFFF;
+       const isEBP = val > 0 && !!(val & HANDLE_BASE_EBP);
+       if (isEBP) {

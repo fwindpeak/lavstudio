@@ -922,13 +922,12 @@ export class LavaXCompiler {
       });
       const localSizePos = this.asm.length;
       this.asm.push('REPLACE_ME_FUNC');
-      const prevLocalOffset = this.localOffset;
       this.parseBlock();
-      const localVarsSize = this.localOffset - prevLocalOffset;
       // FUNC frameSize paramCount
       // Frame layout: [0-2] saved PC, [3-4] saved BASE, [5+] params, [5+params*4+] locals
-      // frameSize must cover: 5 (header) + params*4 (arguments) + localVarsSize
-      const frameSize = 5 + (params.length * 4) + localVarsSize;
+      // frameSize = localOffset because localOffset already tracks the max extent of all
+      // local variables (including decompiler-generated l_N variables placed at fixed offsets).
+      const frameSize = this.localOffset;
       this.asm[localSizePos] = `FUNC ${frameSize} ${params.length}`;
 
       // For main function (void main), we should use EXIT not RET
@@ -1042,6 +1041,12 @@ export class LavaXCompiler {
         let size = 1;
         const elementSize = this.getStorageSize(token, pointerDepth);
         const dimensions: number[] = [];
+
+        // Decompiler-generated locals: l_<offset> encodes the byte offset from base.
+        // When present, place the variable at that exact offset instead of allocating
+        // sequentially, so the recompiled frame layout matches the original binary.
+        const decompLocalMatch = /^l_(\d+)$/.exec(name);
+        const fixedOffset = decompLocalMatch ? parseInt(decompLocalMatch[1], 10) : -1;
         let isImplicitFirstDim = false;
 
         while (this.match('[')) {
@@ -1091,9 +1096,13 @@ export class LavaXCompiler {
             }
 
             this.parseToken();
-            this.locals.set(name, { offset: this.localOffset, type: token, size, pointerDepth, dimensions });
-            const addr = this.localOffset;
-            this.localOffset += size * elementSize;
+            const addr = fixedOffset >= 0 ? fixedOffset : this.localOffset;
+            this.locals.set(name, { offset: addr, type: token, size, pointerDepth, dimensions });
+            if (fixedOffset >= 0) {
+              this.localOffset = Math.max(this.localOffset, addr + size * elementSize);
+            } else {
+              this.localOffset += size * elementSize;
+            }
             this.emitBytewiseLocalInit(addr, [...bytes, 0]);
             continue;
           } else if (initializerToken === '{') {
@@ -1116,9 +1125,13 @@ export class LavaXCompiler {
             }
             if (size === 0) throw new Error(`Array size required for ${name}`);
 
-            this.locals.set(name, { offset: this.localOffset, type: token, size, pointerDepth, dimensions });
-            const baseAddr = this.localOffset;
-            this.localOffset += size * elementSize;
+            const baseAddr = fixedOffset >= 0 ? fixedOffset : this.localOffset;
+            this.locals.set(name, { offset: baseAddr, type: token, size, pointerDepth, dimensions });
+            if (fixedOffset >= 0) {
+              this.localOffset = Math.max(this.localOffset, baseAddr + size * elementSize);
+            } else {
+              this.localOffset += size * elementSize;
+            }
 
             // Generate initialization code
             // We need to store values into the allocated stack space
@@ -1152,9 +1165,13 @@ export class LavaXCompiler {
           }
 
           if (size === 0) throw new Error(`Array size required for ${name}`);
-          this.locals.set(name, { offset: this.localOffset, type: token, size, pointerDepth, dimensions });
-          const addr = this.localOffset;
-          this.localOffset += size * elementSize;
+          const addr = fixedOffset >= 0 ? fixedOffset : this.localOffset;
+          this.locals.set(name, { offset: addr, type: token, size, pointerDepth, dimensions });
+          if (fixedOffset >= 0) {
+            this.localOffset = Math.max(this.localOffset, addr + size * elementSize);
+          } else {
+            this.localOffset += size * elementSize;
+          }
 
           // Parse the value expression first
           this.parseExpression();
@@ -1181,8 +1198,13 @@ export class LavaXCompiler {
           this.asm.push('POP');
         } else {
           if (size === 0) throw new Error(`Array size required for ${name}`);
-          this.locals.set(name, { offset: this.localOffset, type: token, size, pointerDepth });
-          this.localOffset += size * elementSize;
+          const unInitAddr = fixedOffset >= 0 ? fixedOffset : this.localOffset;
+          this.locals.set(name, { offset: unInitAddr, type: token, size, pointerDepth });
+          if (fixedOffset >= 0) {
+            this.localOffset = Math.max(this.localOffset, unInitAddr + size * elementSize);
+          } else {
+            this.localOffset += size * elementSize;
+          }
         }
       } while (this.match(','));
       this.expect(';');

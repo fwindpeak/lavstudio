@@ -211,7 +211,7 @@ export class LavaXDecompiler {
         // (0x800000) before treating the value as an address — otherwise a
         // BYTE-typed handle like 0x134da is mistaken for absolute address
         // 0x134da instead of global 0x34da.
-        const hasHandleBits = !!(val & (HANDLE_BASE_EBP | HANDLE_TYPE_BYTE | HANDLE_TYPE_WORD | HANDLE_TYPE_DWORD));
+        const hasHandleBits = val > 0 && !!(val & (HANDLE_BASE_EBP | HANDLE_TYPE_BYTE | HANDLE_TYPE_WORD | HANDLE_TYPE_DWORD));
         const addr = hasHandleBits ? (val & 0xFFFF) : (val >= GLOBAL_RAM_START ? val : (val & 0xFFFF));
         // Skip addresses that fall inside a known INIT array — they are array
         // offsets (e.g. a WriteBlock data pointer), not independent globals.
@@ -224,13 +224,14 @@ export class LavaXDecompiler {
     let bodySrc = "";
 
     const fAddrs = Array.from(addrToName.keys()).sort((a, b) => a - b);
-    const functionInfo = new Map<number, { name: string, params: number, returnsValue: boolean }>();
+    const functionInfo = new Map<number, { name: string, params: number, returnsValue: boolean, frameSize: number }>();
     fAddrs.forEach((addr, idx) => {
       const sLine = this.addrToLine.get(addr)!;
       const eLine = (idx + 1 < fAddrs.length) ? this.addrToLine.get(fAddrs[idx + 1])! - 1 : lines.length - 1;
       const fl = lines.slice(sLine, eLine + 1).find(l => l.trim().startsWith('FUNC'));
       const params = fl ? parseInt(fl.trim().split(/\s+/)[2]) : 0;
-      functionInfo.set(addr, { name: addrToName.get(addr)!, params, returnsValue: false });
+      const frameSize = fl ? parseInt(fl.trim().split(/\s+/)[1]) : 0;
+      functionInfo.set(addr, { name: addrToName.get(addr)!, params, returnsValue: false, frameSize });
     });
     lines.forEach((line, idx) => {
       const t = line.trim();
@@ -327,6 +328,7 @@ export class LavaXDecompiler {
       // variable — otherwise the array is split into phantom scalars and the
       // recompiled layout shifts.
       const resolveInArray = (absolute: number): string | null => {
+        if (absolute < 0) return null;
         for (const [start, info] of globals.entries()) {
           if (info.data && absolute >= start && absolute < start + info.size) {
             const off = absolute - start;
@@ -335,13 +337,14 @@ export class LavaXDecompiler {
         }
         return null;
       };
+      if (val < 0) return String(val);
       if (!hasHandleBits && val >= GLOBAL_RAM_START && val < globalEnd) {
         const inArray = resolveInArray(val);
         if (inArray !== null) return inArray;
         return `g_${val.toString(16)}`;
       }
       const addr = val & 0xFFFF;
-      const isEBP = !!(val & HANDLE_BASE_EBP);
+      const isEBP = val > 0 && !!(val & HANDLE_BASE_EBP);
       if (isEBP) {
         if (current) {
           const pLimit = 5 + current.params * 4;
@@ -381,7 +384,9 @@ export class LavaXDecompiler {
 
     const getGlobalAddr = (addr: number) => {
       const name = `g_${addr.toString(16)}`;
-      return name;
+      const info = globals.get(addr);
+      if (info && (info.data || info.isArray)) return name;
+      return `&${name}`;
     };
 
     const normalizeCondition = (expr: string | undefined) => {
@@ -574,7 +579,7 @@ export class LavaXDecompiler {
         }
         const iSP = false;
         this.handleOp(sop, sargs, simStack, simEmit, current!, iSP, resolveAddrLiteral, {
-          typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens,
+          typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens, globals,
         });
       }
       return normalizeCondition(simStack.pop());
@@ -888,7 +893,7 @@ export class LavaXDecompiler {
                       if (!kt) continue;
                       const kp = kt.split(/\s+/);
                       this.handleOp(kp[0], kp.slice(1), simStack, simEmit, current!, false, resolveAddrLiteral, {
-                        typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens,
+                        typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens, globals,
                       });
                     }
                     stepExpr = simStmts[simStmts.length - 1] ?? null;
@@ -966,7 +971,7 @@ export class LavaXDecompiler {
           current!,
           iSP,
           resolveAddrLiteral,
-          { typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens },
+          { typedHandle, parseTypedHandle, formatTypedRead, formatStoreTarget, getGlobalAddr, stripOuterParens, globals },
         );
         if (iSP) i++;
       }
@@ -1016,12 +1021,30 @@ export class LavaXDecompiler {
             if (existing && !existing.isArray) current.locals.set(off, { size, isArray: true });
           }
         }
+        // Clamp non-array local sizes so they don't exceed the gap to the
+        // next local (or the function's frame boundary).  The decompiler
+        // defaults every local to size 4 ("long"), but that overshoots when
+        // a smaller variable lives near the next local's start offset.
+        const sortedLocals = Array.from(current.locals.entries()).sort((a, b) => a[0] - b[0]);
+        const funcFrameSize = info.frameSize;
+        for (let li = 0; li < sortedLocals.length; li++) {
+          const [off, lInfo] = sortedLocals[li];
+          if (lInfo.isArray) continue; // array sizes come from explicit detection
+          const nextOff = (li + 1 < sortedLocals.length) ? sortedLocals[li + 1][0] : funcFrameSize;
+          const gap = nextOff - off;
+          if (gap > 0 && gap < lInfo.size) {
+            lInfo.size = gap;
+          }
+        }
         const returnType = current.returnsValue && current.name !== 'main' ? 'int' : 'void';
         bodySrc += `${returnType} ${current.name}(${Array.from({length: current.params}, (_, j) => `int p_${5+j*4}`).join(', ')}) {\n`;
-        Array.from(current.locals.entries()).sort((a, b) => a[0] - b[0]).forEach(([off, info]) => {
+        sortedLocals.forEach(([off, info]) => {
           if (info.isArray && info.data) bodySrc += `  char l_${off}[] = { ${info.data.join(', ')} };\n`;
           else if (info.isArray) bodySrc += `  char l_${off}[${info.size}];\n`;
-          else bodySrc += `  int l_${off};\n`;
+          else {
+            const type = info.size === 4 ? 'long' : (info.size === 2 ? 'int' : 'char');
+            bodySrc += `  ${type} l_${off};\n`;
+          }
         });
         bodySrc += body + "}\n\n";
     });
@@ -1124,16 +1147,21 @@ export class LavaXDecompiler {
   }
 
   private handleOp(op: string, args: string[], stack: string[], emit: (s: string) => void, func: any, iSP: boolean, resolveAddr: any, helpers: any) {
-    const getLocal = (off: number) => {
+    const getLocal = (off: number, width: number = 4) => {
       const paramLimit = 5 + func.params * 4;
       if (off >= 5 && off < paramLimit) return `p_${off}`;
+      const existing = func.locals.get(off);
+      if (existing) {
+         if (!existing.isArray && existing.size > width) existing.size = width;
+      } else {
+         func.locals.set(off, { size: width, isArray: false });
+      }
       for (const [start, info] of func.locals.entries()) {
           if (off >= start && off < start + info.size) {
               if (info.isArray) return `l_${start}[${off - start}]`;
               if (off === start) return `l_${start}`;
           }
       }
-      func.locals.set(off, { size: 4, isArray: false });
       return `l_${off}`;
     };
     const deref = (s: string | undefined) => helpers.formatStoreTarget(s);
@@ -1141,10 +1169,10 @@ export class LavaXDecompiler {
     // to its symbol; leaves other operands untouched.
     const resolveOperand = (s: string) => {
       const n = parseInt(s, 10);
-      if (!isNaN(n) && n >= GLOBAL_RAM_START) return resolveAddr(s);
+      if (!isNaN(n) && n >= GLOBAL_RAM_START) return helpers.getGlobalAddr(n);
       return s;
     };
-    const getAddr = (off: number) => { for (const [start, info] of func.locals.entries()) { if (off === start && info.isArray) return `l_${start}`; } return `&${getLocal(off)}`; };
+    const getAddr = (off: number, size?: 1 | 2 | 4) => { for (const [start, info] of func.locals.entries()) { if (off === start && info.isArray) return `l_${start}`; } return `&${getLocal(off, size)}`; };
     const directValuePattern = /^(g_[0-9a-f]+|l_\d+|p_\d+)(?:\[[^\]]+\])?$/;
     const buildIncDecExpr = (operand: string | undefined, delta: 1 | -1, postfix: boolean) => {
       const resolvedOperand = resolveAddr(operand);
@@ -1165,17 +1193,35 @@ export class LavaXDecompiler {
       case 'LD_GRAP': stack.push(String(GBUF_OFFSET)); break;
       case 'LD_GBUF': stack.push(String(GBUF_OFFSET_LVM)); break;
       case 'LD_G_B': case 'LD_G_W': case 'LD_G_D': stack.push(`g_${parseInt(args[0]).toString(16)}`); break;
-      case 'LD_L_B': case 'LD_L_W': case 'LD_L_D': stack.push(getLocal(parseInt(args[0]))); break;
+      case 'LD_L_B': stack.push(getLocal(parseInt(args[0]), 1)); break;
+      case 'LD_L_W': stack.push(getLocal(parseInt(args[0]), 2)); break;
+      case 'LD_L_D': stack.push(getLocal(parseInt(args[0]), 4)); break;
+      case 'ST_L_B': emit(`${getLocal(parseInt(args[0]), 1)} = ${stack.pop()}`); break;
+      case 'ST_L_W': emit(`${getLocal(parseInt(args[0]), 2)} = ${stack.pop()}`); break;
+      case 'ST_L_D': emit(`${getLocal(parseInt(args[0]), 4)} = ${stack.pop()}`); break;
       case 'LEA_G_B': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('char', `${helpers.getGlobalAddr(parseInt(args[0]))} + (${idx})`)); break; }
       case 'LEA_G_W': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('int', `${helpers.getGlobalAddr(parseInt(args[0]))} + (${idx})`)); break; }
       case 'LEA_G_D': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('long', `${helpers.getGlobalAddr(parseInt(args[0]))} + (${idx})`)); break; }
-      case 'LEA_L_B': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('char', `${getAddr(parseInt(args[0]))} + (${idx})`)); break; }
-      case 'LEA_L_W': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('int', `${getAddr(parseInt(args[0]))} + (${idx})`)); break; }
-      case 'LEA_L_D': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('long', `${getAddr(parseInt(args[0]))} + (${idx})`)); break; }
-      case 'LEA_OFT': if (stack.length) stack[stack.length - 1] = `(${resolveAddr(stack[stack.length - 1])} + ${args[0]})`; break;
-      case 'LEA_L_PH': if (stack.length) stack[stack.length - 1] = `(${resolveAddr(stack[stack.length - 1])} + ${args[0]})`; break;
+      case 'LEA_L_B': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('char', `${getAddr(parseInt(args[0]), 1)} + (${idx})`)); break; }
+      case 'LEA_L_W': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('int', `${getAddr(parseInt(args[0]), 2)} + (${idx})`)); break; }
+      case 'LEA_L_D': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('long', `${getAddr(parseInt(args[0]), 4)} + (${idx})`)); break; }
+      case 'LEA_OFT':
+      case 'LEA_L_PH':
+      case 'PUSH_ADDR': {
+        if (stack.length) {
+          const idx = resolveAddr(stack.pop());
+          const imm = parseInt(args[0] || '0', 10);
+          const isGlobal = !isNaN(imm) && imm >= GLOBAL_RAM_START;
+          const base = isGlobal ? resolveAddr(args[0]) : (args[0] || '0');
+          if (isGlobal) {
+            stack.push(`(${base} + (${idx}))`);
+          } else {
+            stack.push(`((${idx}) + ${base})`);
+          }
+        }
+        break;
+      }
       case 'LEA_ABS': stack.push(getAddr(parseInt(args[0]))); break;
-      case 'PUSH_ADDR': if (stack.length) stack[stack.length - 1] = `(${resolveAddr(stack[stack.length - 1])} + ${args[0]})`; break;
       case 'STORE': {
         const val = resolveAddr(stack.pop());
         const rawAddrExpr = resolveAddr(stack.pop());
@@ -1213,7 +1259,7 @@ export class LavaXDecompiler {
         // recompiled comparison.
         const immNum = parseInt(imm, 10);
         if ((op === 'ADD_C' || op === 'SUB_C') && !isNaN(immNum) && immNum >= GLOBAL_RAM_START) {
-          imm = resolveAddr(imm);
+          imm = helpers.getGlobalAddr(immNum);
         }
         const ops:any = {ADD_C:'+',SUB_C:'-',MUL_C:'*',DIV_C:'/',MOD_C:'%',SHL_C:'<<',SHR_C:'>>',EQ_C:'==',NEQ_C:'!=',GT_C:'>',LT_C:'<',GE_C:'>=',LE_C:'<='};
         stack.push(`(${a} ${ops[op]} ${imm})`);
@@ -1304,7 +1350,26 @@ export class LavaXDecompiler {
               }
               
               val = resolveAddr(val);
-              if (argSpecs[argIdxFromRight] === 1) val = resolveAddr(val);
+              if (argSpecs[argIdxFromRight] === 1) {
+                const trimmed = val.trim();
+                const varMatch = trimmed.match(/^(g_[0-9a-f]+|l_\d+|p_\d+)$/);
+                if (varMatch) {
+                  const vName = varMatch[1];
+                  let isArr = false;
+                  if (vName.startsWith('g_')) {
+                    const gAddr = parseInt(vName.substring(2), 16);
+                    const gInfo = helpers.globals ? helpers.globals.get(gAddr) : null;
+                    if (gInfo && (gInfo.data || gInfo.isArray)) isArr = true;
+                  } else if (vName.startsWith('l_') && func) {
+                    const lAddr = parseInt(vName.substring(2), 10);
+                    const lInfo = func.locals.get(lAddr);
+                    if (lInfo && lInfo.isArray) isArr = true;
+                  }
+                  if (!isArr) {
+                    val = `&${vName}`;
+                  }
+                }
+              }
               a.unshift(val);
           }
           const call = `${sys.name}(${a.join(', ')})`;

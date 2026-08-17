@@ -1,0 +1,17 @@
+--- src/decompiler.ts
++++ src/decompiler.ts
+@@ -326,6 +326,7 @@
+       // For `*(g_2000 + 4)`, it resolves `0x2004` to `(g_2000 + 4)`.
+       // For `*(p_1 + 2)`, it resolves `0x800007` to `p_1 + 2`.
+       const resolveInArray = (absolute: number): string | null => {
++        if (absolute < 0) return null;
+         for (const [start, info] of globals.entries()) {
+           if (info.data && absolute >= start && absolute < start + info.size) {
+             const off = absolute - start;
+@@ -335,6 +336,7 @@
+         return null;
+       };
++      if (val < 0) return String(val);
+       if (!hasHandleBits && val >= GLOBAL_RAM_START && val < globalEnd) {
+         const inArray = resolveInArray(val);
+         if (inArray !== null) return inArray;

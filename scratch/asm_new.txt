@@ -1,0 +1,1589 @@
+  SPACE 13193
+  INIT 8222 2 20 0
+  INIT 9826 16 0 0 0 0 0 0 0 0 255 129 223 255 255 255 255 255
+  INIT 9842 80 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  INIT 9922 8 60 126 255 255 255 255 126 60
+  INIT 9930 38 254 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 2 0
+  INIT 9968 22 4 0 4 0 3 0 3 0 2 0 2 0 2 0 2 0 1 0 1 0 0 0
+  INIT 13190 3 19 35 51
+  JMP L_0c9e
+  memcpy
+L_00d4:
+  FUNC 6 0
+  PUSH_B 0
+  PUSH_D 8454149
+  SWAP
+  STORE
+  POP
+L_00e2:
+  ClearScreen
+  PUSH_B 1
+  PUSH_B 0
+  PUSH_B 159
+  PUSH_B 79
+  PUSH_B 1
+  Rectangle
+  PUSH_B 5
+  PUSH_B 2
+  PUSH_STR "ActDemo"
+  PUSH_B 1
+  TextOut
+  PUSH_B 20
+  PUSH_B 14
+  PUSH_STR "Map1"
+  PUSH_B 1
+  TextOut
+  PUSH_B 20
+  PUSH_B 30
+  PUSH_STR "Map2"
+  PUSH_B 1
+  TextOut
+  PUSH_B 20
+  PUSH_B 46
+  PUSH_STR "Exit"
+  PUSH_B 1
+  TextOut
+  PUSH_B 80
+  PUSH_B 60
+  PUSH_STR "---FireFox"
+  PUSH_B 1
+  TextOut
+  PUSH_B 13
+  PUSH_W 13190
+  LD_L_B 5
+  ADD
+  CPTR
+  LD_IND
+  PUSH_B 16
+  PUSH_W 13190
+  LD_L_B 5
+  ADD
+  CPTR
+  LD_IND
+  ADD_C 1
+  PUSH_B 1
+  Block
+  Refresh
+  getchar
+  PUSH_D 73760
+  SWAP
+  STORE
+  POP
+  LD_G_B 8224
+  EQ_C 20
+  LD_L_B 5
+  GT_C 0
+  L_AND
+  POP
+  JZ L_0177
+  PUSH_D 8454149
+  DEC_POS
+  POP
+L_0177:
+  LD_G_B 8224
+  EQ_C 21
+  LD_L_B 5
+  LT_C 2
+  L_AND
+  POP
+  JZ L_0190
+  PUSH_D 8454149
+  INC_POS
+  POP
+L_0190:
+  LD_G_B 8224
+  EQ_C 13
+  POP
+  JZ L_0269
+  LD_L_B 5
+  EQ_C 0
+  LD_L_B 5
+  EQ_C 1
+  L_OR
+  POP
+  JZ L_0257
+  ClearScreen
+  PUSH_B 5
+  PUSH_B 5
+  PUSH_STR "Loading..."
+  PUSH_B 1
+  TextOut
+  Refresh
+  PUSH_STR "/LavaData/DemoMap.dat"
+  PUSH_STR "r"
+  fopen
+  PUSH_D 73761
+  SWAP
+  STORE
+  POP
+  LD_G_B 8225
+  LD_L_B 5
+  SUB_C 1
+  MUL_C 6400
+  PUSH_B 0
+  fseek
+  POP
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_01ff:
+  LD_G_W 8196
+  LT_C 40
+  POP
+  JZ L_024b
+  PUSH_B 0
+  PUSH_D 139270
+  SWAP
+  STORE
+  POP
+L_0214:
+  LD_G_W 8198
+  LT_C 80
+  POP
+  JZ L_0240
+  LD_G_W 8196
+  MUL_C 80
+  LD_G_W 8198
+  ADD
+  ADD_C 9990
+  PUSH_B 1
+  PUSH_B 2
+  LD_G_B 8225
+  fread
+  POP
+  PUSH_D 139270
+  INC_POS
+  POP
+  JMP L_0214
+L_0240:
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_01ff
+L_024b:
+  LD_G_B 8225
+  fclose
+  JMP L_026d
+  JMP L_0269
+L_0257:
+  LD_L_B 5
+  EQ_C 2
+  POP
+  JZ L_0265
+  PUSH_B 0
+  exit
+L_0265:
+  JMP L_00e2
+L_0269:
+  JMP L_00e2
+L_026d:
+  RET
+  RET
+  memcpy
+L_0270:
+  FUNC 5 0
+  LD_G_W 8200
+  GT_C 90
+  LD_G_W 8204
+  LT_C 60
+  L_AND
+  LD_G_W 8212
+  GT_C 9
+  L_AND
+  LD_G_W 8200
+  GT_C 90
+  LD_G_W 8212
+  GT_C 9
+  L_AND
+  LD_G_W 8204
+  EQ_C 60
+  L_AND
+  LD_G_W 8208
+  LT_C 0
+  L_AND
+  L_OR
+  POP
+  JZ L_0371
+  LD_G_W 8200
+  PUSH_W 9930
+  LD_G_W 8212
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  SUB
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+  LD_G_W 8208
+  PUSH_W 9930
+  LD_G_W 8212
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  ADD
+  PUSH_D 139280
+  SWAP
+  STORE
+  POP
+  LD_G_W 8208
+  GE_C 8
+  POP
+  JZ L_0369
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_02ee:
+  LD_G_W 8196
+  LT_C 10
+  POP
+  JZ L_0337
+  PUSH_B 152
+  LD_G_W 8196
+  MUL_C 8
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8196
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  PUSH_B 20
+  LD_G_W 8204
+  ADD
+  PUSH_D 270336
+  SWAP
+  STORE
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_02ee
+L_0337:
+  PUSH_B 8
+  NEG
+  PUSH_B 0
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  WriteBlock
+  PUSH_B 0
+  PUSH_B 0
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  GetBlock
+  LD_G_W 8208
+  SUB_C 8
+  PUSH_D 139280
+  SWAP
+  STORE
+  POP
+  PUSH_D 139276
+  INC_POS
+  POP
+L_0369:
+  JMP L_0460
+  JMP L_0460
+L_0371:
+  LD_G_W 8200
+  LT_C 70
+  LD_G_W 8204
+  GT_C 0
+  L_AND
+  LD_G_W 8212
+  LT_C 9
+  L_AND
+  LD_G_W 8200
+  LT_C 70
+  LD_G_W 8212
+  LT_C 9
+  L_AND
+  LD_G_W 8204
+  EQ_C 0
+  L_AND
+  LD_G_W 8208
+  GT_C 0
+  L_AND
+  L_OR
+  POP
+  JZ L_0460
+  LD_G_W 8200
+  PUSH_W 9930
+  LD_G_W 8212
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  SUB
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+  LD_G_W 8208
+  PUSH_W 9930
+  LD_G_W 8212
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  ADD
+  PUSH_D 139280
+  SWAP
+  STORE
+  POP
+  LD_G_W 8208
+  PUSH_B 8
+  NEG
+  LE
+  POP
+  JZ L_0460
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_03ec:
+  LD_G_W 8196
+  LT_C 10
+  POP
+  JZ L_042f
+  PUSH_B 0
+  LD_G_W 8196
+  MUL_C 8
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8196
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  PUSH_B 1
+  NEG
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_03ec
+L_042f:
+  PUSH_B 8
+  PUSH_B 0
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  WriteBlock
+  PUSH_B 0
+  PUSH_B 0
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  GetBlock
+  LD_G_W 8208
+  ADD_C 8
+  PUSH_D 139280
+  SWAP
+  STORE
+  POP
+  PUSH_D 139276
+  DEC_POS
+  POP
+L_0460:
+  LD_G_W 8202
+  LT_C 41
+  LD_G_W 8216
+  LT_C 10
+  L_AND
+  LD_G_W 8220
+  EQ_C 1
+  L_AND
+  LD_G_W 8206
+  GT_C 0
+  L_AND
+  POP
+  JZ L_060c
+  LD_G_W 8210
+  PUSH_W 9968
+  LD_G_W 8216
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  SUB
+  PUSH_D 139282
+  SWAP
+  STORE
+  POP
+  LD_G_W 8202
+  PUSH_W 9968
+  LD_G_W 8216
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  ADD
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+  LD_G_W 8210
+  PUSH_B 8
+  NEG
+  GT
+  POP
+  JZ L_058b
+  LD_G_W 8208
+  LT_C 0
+  LD_G_W 8204
+  GT_C 0
+  L_AND
+  POP
+  JZ L_052d
+  PUSH_B 1
+  NEG
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_04d9:
+  LD_G_W 8196
+  LT_C 20
+  POP
+  JZ L_0525
+  LD_G_W 8208
+  NEG
+  LD_G_W 8196
+  MUL_C 8
+  ADD
+  LD_G_W 8210
+  NEG
+  SUB_C 8
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8206
+  SUB_C 1
+  MUL_C 80
+  LD_G_W 8196
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_04d9
+L_0525:
+  JMP L_0583
+  JMP L_0583
+L_052d:
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_0537:
+  LD_G_W 8196
+  LT_C 21
+  POP
+  JZ L_0583
+  LD_G_W 8208
+  NEG
+  LD_G_W 8196
+  MUL_C 8
+  ADD
+  LD_G_W 8210
+  NEG
+  SUB_C 8
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8206
+  SUB_C 1
+  MUL_C 80
+  LD_G_W 8196
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_0537
+L_0583:
+  JMP L_0604
+  JMP L_0604
+L_058b:
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_0595:
+  LD_G_W 8196
+  LT_C 20
+  POP
+  JZ L_05d7
+  LD_G_W 8196
+  MUL_C 8
+  PUSH_B 0
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8206
+  SUB_C 1
+  MUL_C 80
+  LD_G_W 8196
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_0595
+L_05d7:
+  PUSH_B 0
+  PUSH_B 8
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  WriteBlock
+  PUSH_B 0
+  PUSH_B 0
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  GetBlock
+  PUSH_B 0
+  PUSH_D 139282
+  SWAP
+  STORE
+  POP
+  PUSH_D 139278
+  DEC_POS
+  POP
+L_0604:
+  JMP L_07b0
+  JMP L_07b0
+L_060c:
+  LD_G_W 8202
+  GT_C 39
+  LD_G_W 8206
+  LT_C 30
+  L_AND
+  LD_G_W 8218
+  EQ_C 1
+  L_AND
+  LD_G_W 8216
+  LT_C 10
+  L_AND
+  POP
+  JZ L_07b0
+  LD_G_W 8210
+  PUSH_W 9968
+  LD_G_W 8216
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  ADD
+  PUSH_D 139282
+  SWAP
+  STORE
+  POP
+  LD_G_W 8202
+  PUSH_W 9968
+  LD_G_W 8216
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  SUB
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+  LD_G_W 8210
+  LT_C 8
+  POP
+  JZ L_0736
+  LD_G_W 8208
+  LT_C 0
+  LD_G_W 8204
+  GT_C 0
+  L_AND
+  POP
+  JZ L_06d8
+  PUSH_B 1
+  NEG
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_0684:
+  LD_G_W 8196
+  LT_C 20
+  POP
+  JZ L_06d0
+  LD_G_W 8208
+  NEG
+  LD_G_W 8196
+  MUL_C 8
+  ADD
+  LD_G_W 8210
+  NEG
+  ADD_C 80
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8206
+  ADD_C 10
+  MUL_C 80
+  LD_G_W 8196
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_0684
+L_06d0:
+  JMP L_072e
+  JMP L_072e
+L_06d8:
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_06e2:
+  LD_G_W 8196
+  LT_C 21
+  POP
+  JZ L_072e
+  LD_G_W 8208
+  NEG
+  LD_G_W 8196
+  MUL_C 8
+  ADD
+  LD_G_W 8210
+  NEG
+  ADD_C 80
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8206
+  ADD_C 10
+  MUL_C 80
+  LD_G_W 8196
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_06e2
+L_072e:
+  JMP L_07b0
+  JMP L_07b0
+L_0736:
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_0740:
+  LD_G_W 8196
+  LT_C 20
+  POP
+  JZ L_0782
+  LD_G_W 8196
+  MUL_C 8
+  PUSH_B 72
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8206
+  ADD_C 10
+  MUL_C 80
+  LD_G_W 8196
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_0740
+L_0782:
+  PUSH_B 0
+  PUSH_B 8
+  NEG
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  WriteBlock
+  PUSH_B 0
+  PUSH_B 0
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  GetBlock
+  PUSH_B 0
+  PUSH_D 139282
+  SWAP
+  STORE
+  POP
+  PUSH_D 139278
+  INC_POS
+  POP
+L_07b0:
+  RET
+  RET
+  memcpy
+L_07b3:
+  FUNC 5 0
+  PUSH_W 9990
+  LD_G_W 8202
+  ADD_C 7
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  ADD_C 7
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  EQ_C 1
+  PUSH_W 9990
+  LD_G_W 8202
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  ADD_C 7
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  EQ_C 1
+  L_OR
+  LD_G_W 8200
+  LT_C 151
+  L_AND
+  POP
+  JZ L_0848
+  PUSH_B 9
+  PUSH_D 139284
+  SWAP
+  STORE
+  POP
+  LD_G_W 8200
+  ADD_C 7
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  MUL_C 8
+  SUB_C 8
+  LD_G_W 8208
+  SUB
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+L_0848:
+  PUSH_W 9990
+  LD_G_W 8202
+  ADD_C 7
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  EQ_C 1
+  PUSH_W 9990
+  LD_G_W 8202
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  EQ_C 1
+  L_OR
+  LD_G_W 8200
+  GT_C 1
+  L_AND
+  POP
+  JZ L_08d0
+  PUSH_B 9
+  PUSH_D 139284
+  SWAP
+  STORE
+  POP
+  LD_G_W 8200
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  MUL_C 8
+  ADD_C 8
+  LD_G_W 8208
+  SUB
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+L_08d0:
+  RET
+  RET
+  memcpy
+L_08d3:
+  FUNC 5 0
+  PUSH_B 128
+  CheckKey
+  PUSH_D 73760
+  SWAP
+  STORE
+  POP
+  LD_G_B 8224
+  EQ_C 27
+  POP
+  JZ L_08f1
+  CALL L_00d4
+L_08f1:
+  LD_G_B 8224
+  EQ_C 97
+  PUSH_W 8222
+  GT_C 5
+  L_AND
+  POP
+  JZ L_090a
+  PUSH_D 73758
+  DEC_POS
+  POP
+L_090a:
+  LD_G_B 8224
+  EQ_C 115
+  POP
+  JZ L_091c
+  PUSH_D 73758
+  INC_POS
+  POP
+L_091c:
+  LD_G_B 8224
+  EQ_C 22
+  LD_G_W 8212
+  LT_C 18
+  L_AND
+  POP
+  JZ L_093f
+  PUSH_D 139284
+  INC_POS
+  POP
+  PUSH_B 2
+  PUSH_D 139286
+  SWAP
+  STORE
+  POP
+L_093f:
+  LD_G_B 8224
+  EQ_C 23
+  LD_G_W 8212
+  GT_C 0
+  L_AND
+  POP
+  JZ L_0962
+  PUSH_D 139284
+  DEC_POS
+  POP
+  PUSH_B 1
+  PUSH_D 139286
+  SWAP
+  STORE
+  POP
+L_0962:
+  LD_G_W 8220
+  EQ_C 1
+  POP
+  JZ L_0a62
+  LD_G_W 8202
+  PUSH_W 9968
+  LD_G_W 8216
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  SUB
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+  PUSH_D 139288
+  INC_POS
+  POP
+  LD_G_W 8216
+  GT_C 10
+  POP
+  JZ L_09a1
+  PUSH_B 0
+  PUSH_D 139292
+  SWAP
+  STORE
+  POP
+L_09a1:
+  LD_G_W 8202
+  LT_C 0
+  POP
+  JZ L_09ca
+  PUSH_B 0
+  PUSH_D 139292
+  SWAP
+  STORE
+  POP
+  PUSH_B 10
+  PUSH_D 139288
+  SWAP
+  STORE
+  POP
+  PUSH_B 0
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+L_09ca:
+  PUSH_W 9990
+  LD_G_W 8202
+  LD_G_W 8210
+  ADD
+  SUB_C 1
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  GT_C 0
+  PUSH_W 9990
+  LD_G_W 8202
+  LD_G_W 8210
+  ADD
+  SUB_C 1
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  ADD_C 7
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  GT_C 0
+  L_OR
+  POP
+  JZ L_0a5a
+  PUSH_B 0
+  PUSH_D 139292
+  SWAP
+  STORE
+  POP
+  LD_G_W 8202
+  LD_G_W 8210
+  ADD
+  SUB_C 1
+  DIV_C 8
+  MUL_C 8
+  ADD_C 8
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+  PUSH_B 0
+  PUSH_D 139282
+  SWAP
+  STORE
+  POP
+L_0a5a:
+  JMP L_0a8d
+  JMP L_0a8d
+L_0a62:
+  Inkey
+  EQ_C 113
+  LD_G_W 8220
+  EQ_C 0
+  L_AND
+  LD_G_W 8218
+  EQ_C 0
+  L_AND
+  POP
+  JZ L_0a8d
+  PUSH_B 1
+  PUSH_D 139292
+  SWAP
+  STORE
+  POP
+  PUSH_B 0
+  PUSH_D 139288
+  SWAP
+  STORE
+  POP
+L_0a8d:
+  LD_G_W 8218
+  EQ_C 1
+  POP
+  JZ L_0b5a
+  LD_G_W 8202
+  PUSH_W 9968
+  LD_G_W 8216
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  ADD
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+  LD_G_W 8216
+  GT_C 0
+  POP
+  JZ L_0ac2
+  PUSH_D 139288
+  DEC_POS
+  POP
+L_0ac2:
+  PUSH_W 9990
+  LD_G_W 8202
+  ADD_C 8
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  GT_C 0
+  PUSH_W 9990
+  LD_G_W 8202
+  ADD_C 8
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  ADD_C 7
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  GT_C 0
+  L_OR
+  POP
+  JZ L_0b52
+  PUSH_B 0
+  PUSH_D 139290
+  SWAP
+  STORE
+  POP
+  LD_G_W 8202
+  ADD_C 8
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  MUL_C 8
+  SUB_C 8
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+  PUSH_B 0
+  PUSH_D 139282
+  SWAP
+  STORE
+  POP
+L_0b52:
+  JMP L_0bd6
+  JMP L_0bd6
+L_0b5a:
+  PUSH_W 9990
+  LD_G_W 8202
+  ADD_C 8
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  EQ_C 0
+  PUSH_W 9990
+  LD_G_W 8202
+  ADD_C 8
+  LD_G_W 8210
+  ADD
+  DIV_C 8
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8200
+  ADD_C 7
+  LD_G_W 8208
+  ADD
+  DIV_C 8
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  EQ_C 0
+  L_AND
+  LD_G_W 8220
+  EQ_C 0
+  L_AND
+  POP
+  JZ L_0bd6
+  PUSH_B 1
+  PUSH_D 139290
+  SWAP
+  STORE
+  POP
+  PUSH_B 10
+  PUSH_D 139288
+  SWAP
+  STORE
+  POP
+L_0bd6:
+  LD_G_B 8224
+  EQ_C 109
+  POP
+  JZ L_0c9b
+  ClearScreen
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_0bec:
+  LD_G_W 8196
+  LT_C 40
+  POP
+  JZ L_0c5b
+  PUSH_B 0
+  PUSH_D 139270
+  SWAP
+  STORE
+  POP
+L_0c01:
+  LD_G_W 8198
+  LT_C 80
+  POP
+  JZ L_0c50
+  PUSH_W 9990
+  LD_G_W 8196
+  MUL_C 80
+  LD_G_W 8198
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  GT_C 0
+  POP
+  JZ L_0c45
+  LD_G_W 8198
+  MUL_C 2
+  LD_G_W 8196
+  MUL_C 2
+  LD_G_W 8198
+  MUL_C 2
+  ADD_C 1
+  LD_G_W 8196
+  MUL_C 2
+  ADD_C 1
+  PUSH_B 1
+  Block
+L_0c45:
+  PUSH_D 139270
+  INC_POS
+  POP
+  JMP L_0c01
+L_0c50:
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_0bec
+L_0c5b:
+  LD_G_W 8204
+  LD_G_W 8200
+  DIV_C 8
+  ADD
+  MUL_C 2
+  LD_G_W 8206
+  LD_G_W 8202
+  DIV_C 8
+  ADD
+  MUL_C 2
+  LD_G_W 8204
+  LD_G_W 8200
+  DIV_C 8
+  ADD
+  MUL_C 2
+  ADD_C 1
+  LD_G_W 8206
+  LD_G_W 8202
+  DIV_C 8
+  ADD
+  MUL_C 2
+  PUSH_B 1
+  Block
+  Refresh
+  getchar
+  POP
+  getchar
+  POP
+  ClearScreen
+L_0c9b:
+  RET
+  RET
+  memcpy
+L_0c9e:
+  FUNC 5 0
+  CALL L_00d4
+  PUSH_B 60
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+  PUSH_B 9
+  PUSH_D 139284
+  SWAP
+  STORE
+  POP
+  PUSH_B 44
+  PUSH_D 139274
+  SWAP
+  STORE
+  POP
+  PUSH_B 15
+  PUSH_D 139276
+  SWAP
+  STORE
+  POP
+  PUSH_B 30
+  PUSH_D 139278
+  SWAP
+  STORE
+  POP
+  PUSH_B 10
+  PUSH_D 139288
+  SWAP
+  STORE
+  POP
+  ClearScreen
+  PUSH_B 0
+  PUSH_D 139268
+  SWAP
+  STORE
+  POP
+L_0ced:
+  LD_G_W 8196
+  LT_C 20
+  POP
+  JZ L_0d54
+  PUSH_B 0
+  PUSH_D 139270
+  SWAP
+  STORE
+  POP
+L_0d02:
+  LD_G_W 8198
+  LT_C 10
+  POP
+  JZ L_0d49
+  LD_G_W 8196
+  MUL_C 8
+  LD_G_W 8198
+  MUL_C 8
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9990
+  LD_G_W 8198
+  LD_G_W 8206
+  ADD
+  MUL_C 80
+  LD_G_W 8196
+  LD_G_W 8204
+  ADD
+  ADD
+  ADD
+  CPTR
+  LD_IND
+  MUL_C 8
+  ADD_C 9826
+  WriteBlock
+  PUSH_D 139270
+  INC_POS
+  POP
+  JMP L_0d02
+L_0d49:
+  PUSH_D 139268
+  INC_POS
+  POP
+  JMP L_0ced
+L_0d54:
+  PUSH_B 0
+  PUSH_B 0
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  GetBlock
+L_0d62:
+  ClearScreen
+  LD_G_W 8212
+  NEQ_C 9
+  LD_G_B 8224
+  NEQ_C 22
+  L_AND
+  LD_G_B 8224
+  NEQ_C 23
+  L_AND
+  LD_G_W 8220
+  EQ_C 0
+  L_AND
+  LD_G_W 8218
+  EQ_C 0
+  L_AND
+  POP
+  JZ L_0dab
+  LD_G_W 8212
+  GT_C 9
+  POP
+  JZ L_0da4
+  PUSH_D 139284
+  DEC_POS
+  POP
+  JMP L_0dab
+  JMP L_0dab
+L_0da4:
+  PUSH_D 139284
+  INC_POS
+  POP
+L_0dab:
+  LD_G_W 8200
+  PUSH_W 9930
+  LD_G_W 8212
+  SHL_C 1
+  ADD
+  CIPTR
+  LD_IND
+  ADD
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+  CALL L_07b3
+  CALL L_0270
+  CALL L_08d3
+  LD_G_W 8208
+  NEG
+  LD_G_W 8210
+  NEG
+  PUSH_B 160
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 8226
+  WriteBlock
+  LD_G_W 8200
+  LT_C 8
+  POP
+  JZ L_0df6
+  PUSH_B 8
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+L_0df6:
+  LD_G_W 8200
+  GT_C 144
+  POP
+  JZ L_0e0b
+  PUSH_B 144
+  PUSH_D 139272
+  SWAP
+  STORE
+  POP
+L_0e0b:
+  LD_G_W 8200
+  LD_G_W 8202
+  PUSH_B 8
+  PUSH_B 8
+  PUSH_B 1
+  PUSH_W 9922
+  WriteBlock
+  PUSH_B 0
+  PUSH_B 0
+  PUSH_B 8
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 9842
+  WriteBlock
+  PUSH_B 152
+  PUSH_B 0
+  PUSH_B 8
+  PUSH_B 80
+  PUSH_B 1
+  PUSH_W 9842
+  WriteBlock
+  Refresh
+  PUSH_W 8222
+  Delay
+  JMP L_0d62
+  PUSH_B 0
+  exit
+  EXIT
