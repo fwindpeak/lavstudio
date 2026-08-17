@@ -1,0 +1,609 @@
+150: ClearScreen 
+151: Refresh 
+159: WriteBlock x=0 y=8 w=32 h=32 mode=1 buf=10176
+160: Refresh 
+172: Refresh 
+193: Refresh 
+214: Refresh 
+235: Refresh 
+256: Refresh 
+277: Refresh 
+298: Refresh 
+319: Refresh 
+340: Refresh 
+361: Refresh 
+382: Refresh 
+403: Refresh 
+424: Refresh 
+445: Refresh 
+466: Refresh 
+487: Refresh 
+508: Refresh 
+529: Refresh 
+550: Refresh 
+571: Refresh 
+592: Refresh 
+613: Refresh 
+634: Refresh 
+655: Refresh 
+676: Refresh 
+697: Refresh 
+718: Refresh 
+739: Refresh 
+760: Refresh 
+781: Refresh 
+802: Refresh 
+823: Refresh 
+844: Refresh 
+865: Refresh 
+886: Refresh 
+907: Refresh 
+928: Refresh 
+949: Refresh 
+970: Refresh 
+991: Refresh 
+1012: Refresh 
+1033: Refresh 
+1054: Refresh 
+1075: Refresh 
+1096: Refresh 
+1117: Refresh 
+1138: Refresh 
+1159: Refresh 
+1180: Refresh 
+1201: Refresh 
+1222: Refresh 
+1243: Refresh 
+1264: Refresh 
+1285: Refresh 
+1306: Refresh 
+1327: Refresh 
+1348: Refresh 
+1369: Refresh 
+1390: Refresh 
+1411: Refresh 
+1432: Refresh 
+1453: Refresh 
+1474: Refresh 
+1495: Refresh 
+1529: WriteBlock x=32 y=40 w=96 h=1 mode=1 buf=8192
+1530: Refresh 
+1555: WriteBlock x=32 y=40 w=96 h=2 mode=1 buf=8192
+1556: Refresh 
+1581: WriteBlock x=32 y=40 w=96 h=3 mode=1 buf=8192
+1582: Refresh 
+1607: WriteBlock x=32 y=40 w=96 h=4 mode=1 buf=8192
+1608: Refresh 
+1633: WriteBlock x=32 y=40 w=96 h=5 mode=1 buf=8192
+1634: Refresh 
+1659: WriteBlock x=32 y=40 w=96 h=6 mode=1 buf=8192
+1660: Refresh 
+1685: WriteBlock x=32 y=40 w=96 h=7 mode=1 buf=8192
+1686: Refresh 
+1711: WriteBlock x=32 y=40 w=96 h=8 mode=1 buf=8192
+1712: Refresh 
+1737: WriteBlock x=32 y=40 w=96 h=9 mode=1 buf=8192
+1738: Refresh 
+1763: WriteBlock x=32 y=40 w=96 h=10 mode=1 buf=8192
+1764: Refresh 
+1789: WriteBlock x=32 y=40 w=96 h=11 mode=1 buf=8192
+1790: Refresh 
+1815: WriteBlock x=32 y=40 w=96 h=12 mode=1 buf=8192
+1816: Refresh 
+1841: WriteBlock x=32 y=40 w=96 h=13 mode=1 buf=8192
+1842: Refresh 
+1867: WriteBlock x=32 y=40 w=96 h=14 mode=1 buf=8192
+1868: Refresh 
+1893: WriteBlock x=32 y=40 w=96 h=15 mode=1 buf=8192
+1894: Refresh 
+1919: WriteBlock x=32 y=40 w=96 h=16 mode=1 buf=8192
+1920: Refresh 
+1945: WriteBlock x=32 y=40 w=96 h=17 mode=1 buf=8192
+1946: Refresh 
+1971: WriteBlock x=32 y=40 w=96 h=18 mode=1 buf=8192
+1972: Refresh 
+1997: WriteBlock x=32 y=40 w=96 h=19 mode=1 buf=8192
+1998: Refresh 
+2023: WriteBlock x=32 y=40 w=96 h=20 mode=1 buf=8192
+2024: Refresh 
+2049: WriteBlock x=32 y=40 w=96 h=21 mode=1 buf=8192
+2050: Refresh 
+2075: WriteBlock x=32 y=40 w=96 h=22 mode=1 buf=8192
+2076: Refresh 
+2101: WriteBlock x=32 y=40 w=96 h=23 mode=1 buf=8192
+2102: Refresh 
+2127: WriteBlock x=32 y=40 w=96 h=24 mode=1 buf=8192
+2128: Refresh 
+2153: WriteBlock x=32 y=40 w=96 h=25 mode=1 buf=8192
+2154: Refresh 
+2179: WriteBlock x=32 y=40 w=96 h=26 mode=1 buf=8192
+2180: Refresh 
+2205: WriteBlock x=32 y=40 w=96 h=27 mode=1 buf=8192
+2206: Refresh 
+2231: WriteBlock x=32 y=40 w=96 h=28 mode=1 buf=8192
+2232: Refresh 
+2257: WriteBlock x=32 y=40 w=96 h=29 mode=1 buf=8192
+2258: Refresh 
+2283: WriteBlock x=32 y=40 w=96 h=30 mode=1 buf=8192
+2284: Refresh 
+2309: WriteBlock x=32 y=40 w=96 h=31 mode=1 buf=8192
+2310: Refresh 
+2335: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2336: Refresh 
+2370: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2377: Block 
+2378: Refresh 
+2399: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2406: Block 
+2407: Refresh 
+2428: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2435: Block 
+2436: Refresh 
+2457: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2464: Block 
+2465: Refresh 
+2486: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2493: Block 
+2494: Refresh 
+2515: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2522: Block 
+2523: Refresh 
+2544: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2551: Block 
+2552: Refresh 
+2573: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2580: Block 
+2581: Refresh 
+2602: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2609: Block 
+2610: Refresh 
+2631: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2638: Block 
+2639: Refresh 
+2660: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2667: Block 
+2668: Refresh 
+2689: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2696: Block 
+2697: Refresh 
+2718: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2725: Block 
+2726: Refresh 
+2747: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2754: Block 
+2755: Refresh 
+2776: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2783: Block 
+2784: Refresh 
+2805: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2812: Block 
+2813: Refresh 
+2834: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2841: Block 
+2842: Refresh 
+2863: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2870: Block 
+2871: Refresh 
+2892: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2899: Block 
+2900: Refresh 
+2921: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2928: Block 
+2929: Refresh 
+2950: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2957: Block 
+2958: Refresh 
+2979: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+2986: Block 
+2987: Refresh 
+3008: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3015: Block 
+3016: Refresh 
+3037: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3044: Block 
+3045: Refresh 
+3066: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3073: Block 
+3074: Refresh 
+3095: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3102: Block 
+3103: Refresh 
+3124: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3131: Block 
+3132: Refresh 
+3153: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3160: Block 
+3161: Refresh 
+3182: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3189: Block 
+3190: Refresh 
+3211: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3218: Block 
+3219: Refresh 
+3240: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3247: Block 
+3248: Refresh 
+3269: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3276: Block 
+3277: Refresh 
+3298: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3305: Block 
+3306: Refresh 
+3327: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3334: Block 
+3335: Refresh 
+3356: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3363: Block 
+3364: Refresh 
+3385: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3392: Block 
+3393: Refresh 
+3414: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3421: Block 
+3422: Refresh 
+3443: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3450: Block 
+3451: Refresh 
+3472: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3479: Block 
+3480: Refresh 
+3501: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3508: Block 
+3509: Refresh 
+3530: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3537: Block 
+3538: Refresh 
+3559: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3566: Block 
+3567: Refresh 
+3588: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3595: Block 
+3596: Refresh 
+3617: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3624: Block 
+3625: Refresh 
+3646: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3653: Block 
+3654: Refresh 
+3675: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3682: Block 
+3683: Refresh 
+3704: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3711: Block 
+3712: Refresh 
+3733: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3740: Block 
+3741: Refresh 
+3762: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3769: Block 
+3770: Refresh 
+3791: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3798: Block 
+3799: Refresh 
+3820: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3827: Block 
+3828: Refresh 
+3849: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3856: Block 
+3857: Refresh 
+3878: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3885: Block 
+3886: Refresh 
+3907: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3914: Block 
+3915: Refresh 
+3936: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3943: Block 
+3944: Refresh 
+3965: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+3972: Block 
+3973: Refresh 
+3994: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4001: Block 
+4002: Refresh 
+4023: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4030: Block 
+4031: Refresh 
+4052: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4059: Block 
+4060: Refresh 
+4081: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4088: Block 
+4089: Refresh 
+4110: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4117: Block 
+4118: Refresh 
+4139: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4146: Block 
+4147: Refresh 
+4168: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4175: Block 
+4176: Refresh 
+4197: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4204: Block 
+4205: Refresh 
+4226: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4233: Block 
+4234: Refresh 
+4255: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4262: Block 
+4263: Refresh 
+4284: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4291: Block 
+4292: Refresh 
+4313: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4320: Block 
+4321: Refresh 
+4342: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4349: Block 
+4350: Refresh 
+4371: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4378: Block 
+4379: Refresh 
+4400: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4407: Block 
+4408: Refresh 
+4429: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4436: Block 
+4437: Refresh 
+4458: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4465: Block 
+4466: Refresh 
+4487: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4494: Block 
+4495: Refresh 
+4516: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4523: Block 
+4524: Refresh 
+4545: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4552: Block 
+4553: Refresh 
+4574: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4581: Block 
+4582: Refresh 
+4603: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4610: Block 
+4611: Refresh 
+4632: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4639: Block 
+4640: Refresh 
+4661: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4668: Block 
+4669: Refresh 
+4690: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4697: Block 
+4698: Refresh 
+4719: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4726: Block 
+4727: Refresh 
+4748: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4755: Block 
+4756: Refresh 
+4777: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4784: Block 
+4785: Refresh 
+4806: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4813: Block 
+4814: Refresh 
+4835: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4842: Block 
+4843: Refresh 
+4864: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4871: Block 
+4872: Refresh 
+4893: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4900: Block 
+4901: Refresh 
+4922: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4929: Block 
+4930: Refresh 
+4951: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4958: Block 
+4959: Refresh 
+4980: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+4987: Block 
+4988: Refresh 
+5009: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5016: Block 
+5017: Refresh 
+5038: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5045: Block 
+5046: Refresh 
+5067: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5074: Block 
+5075: Refresh 
+5096: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5103: Block 
+5104: Refresh 
+5125: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5132: Block 
+5133: Refresh 
+5154: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5161: Block 
+5162: Refresh 
+5183: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5190: Block 
+5191: Refresh 
+5212: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5219: Block 
+5220: Refresh 
+5241: WriteBlock x=32 y=40 w=96 h=32 mode=1 buf=8192
+5248: Block 
+5249: Refresh 
+5324: Refresh 
+5345: Refresh 
+5366: Refresh 
+5387: Refresh 
+5408: Refresh 
+5429: Refresh 
+5450: Refresh 
+5471: Refresh 
+5492: Refresh 
+5513: Refresh 
+5534: Refresh 
+5555: Refresh 
+5576: Refresh 
+5597: Refresh 
+5618: Refresh 
+5639: Refresh 
+5660: Refresh 
+5681: Refresh 
+5702: Refresh 
+5723: Refresh 
+5744: Refresh 
+5765: Refresh 
+5786: Refresh 
+5807: Refresh 
+5828: Refresh 
+5849: Refresh 
+5870: Refresh 
+5891: Refresh 
+5912: Refresh 
+5933: Refresh 
+5954: Refresh 
+5975: Refresh 
+5996: Refresh 
+6017: Refresh 
+6038: Refresh 
+6059: Refresh 
+6080: Refresh 
+6101: Refresh 
+6122: Refresh 
+6143: Refresh 
+6164: Refresh 
+6185: Refresh 
+6206: Refresh 
+6227: Refresh 
+6248: Refresh 
+6269: Refresh 
+6290: Refresh 
+6311: Refresh 
+6332: Refresh 
+6353: Refresh 
+6374: Refresh 
+6395: Refresh 
+6416: Refresh 
+6437: Refresh 
+6458: Refresh 
+6479: Refresh 
+6500: Refresh 
+6521: Refresh 
+6542: Refresh 
+6563: Refresh 
+6584: Refresh 
+6605: Refresh 
+6626: Refresh 
+6647: Refresh 
+6668: Refresh 
+6689: Refresh 
+6710: Refresh 
+6731: Refresh 
+6752: Refresh 
+6773: Refresh 
+6794: Refresh 
+6815: Refresh 
+6836: Refresh 
+6857: Refresh 
+6878: Refresh 
+6899: Refresh 
+6920: Refresh 
+6941: Refresh 
+6962: Refresh 
+6983: Refresh 
+7004: Refresh 
+7025: Refresh 
+7046: Refresh 
+7067: Refresh 
+7088: Refresh 
+7109: Refresh 
+7130: Refresh 
+7151: Refresh 
+7172: Refresh 
+7193: Refresh 
+7214: Refresh 
+7235: Refresh 
+7256: Refresh 
+7277: Refresh 
+7298: Refresh 
+7319: Refresh 
+7340: Refresh 
+7361: Refresh 
+7382: Refresh 
+7403: Refresh 
+7424: Refresh 
+7445: Refresh 
+7466: Refresh 
+7487: Refresh 
+7508: Refresh 
+7529: Refresh 
+7550: Refresh 
+7571: Refresh 
+7592: Refresh 
+7613: Refresh 
+7634: Refresh 
+7655: Refresh 
+7676: Refresh 
+7697: Refresh 
+7718: Refresh 
+7739: Refresh 
+7760: Refresh 
+7781: Refresh 
+7802: Refresh 
+7823: Refresh 
+7844: Refresh 
+7865: Refresh 
+7886: Refresh 
+7907: Refresh 
+7928: Refresh 
+7949: Refresh 
+7970: Refresh 
+7991: Refresh 
+8015: ClearScreen 
+8016: Refresh 
+8024: WriteBlock x=1 y=0 w=160 h=80 mode=1 buf=8576
+8025: Refresh 
+8034: Box 
+8042: WriteBlock x=2 y=63 w=8 h=8 mode=97 buf=11094
+8050: WriteBlock x=150 y=0 w=8 h=8 mode=97 buf=11102
+8061: Inkey 
+8078: ClearScreen 
+8079: Refresh 
+8110: ClearScreen 
+8111: Refresh 
+8119: WriteBlock x=0 y=0 w=136 h=8 mode=1 buf=10544
+8126: WriteBlock x=136 y=0 w=24 h=80 mode=1 buf=10304
+8153: Box 
+8160: Box 
+8167: Box 
+8174: WriteBlock x=18 y=24 w=32 h=32 mode=97 buf=10176
+8179: TextOut x=55 y=34 str=13506 mode=97
+8234: Box 
+8241: Box 
+8248: Box 
+8255: WriteBlock x=18 y=24 w=32 h=32 mode=97 buf=10176
+8260: TextOut x=55 y=34 str=13506 mode=97
+8315: Box 
+8322: Box 
+8329: Box 
+8336: WriteBlock x=18 y=24 w=32 h=32 mode=97 buf=10176
+8341: TextOut x=55 y=34 str=13506 mode=97
+8396: Box 
+8403: Box 
+8410: Box 
+8417: WriteBlock x=18 y=24 w=32 h=32 mode=97 buf=10176
+8422: TextOut x=55 y=34 str=13506 mode=97
+9050: Box 
+9057: Box 
+9064: Box 
+9071: WriteBlock x=18 y=24 w=32 h=32 mode=97 buf=10176
+9076: TextOut x=55 y=34 str=13506 mode=97
+10050: Box 
+10057: Box 
+10064: Box 
+10071: WriteBlock x=18 y=24 w=32 h=32 mode=97 buf=10176
+10076: TextOut x=55 y=34 str=13506 mode=97
+11050: Box 
+11057: Box 
+11064: Box 
+11071: WriteBlock x=18 y=24 w=32 h=32 mode=97 buf=10176
+11076: TextOut x=55 y=34 str=13506 mode=97

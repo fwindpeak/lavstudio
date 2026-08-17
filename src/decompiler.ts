@@ -385,7 +385,7 @@ export class LavaXDecompiler {
     const getGlobalAddr = (addr: number) => {
       const name = `g_${addr.toString(16)}`;
       const info = globals.get(addr);
-      if (info && (info.data || info.isArray)) return name;
+      if (info && (info.data || info.isArray || (info.size && info.size > 1))) return name;
       return `&${name}`;
     };
 
@@ -402,6 +402,22 @@ export class LavaXDecompiler {
       const addrExpr = typed ? resolveAddrLiteral(typed.expr) : resolved;
       const directVar = addrExpr.match(/^&(g_[0-9a-f]+|l_\d+|p_\d+(?:\[[^\]]+\])?|l_\d+(?:\[[^\]]+\])?|g_[0-9a-f]+(?:\[[^\]]+\])?)$/);
       if (directVar) return directVar[1];
+      const arrMatch = stripOuterParens(addrExpr).match(/^&?(g_[0-9a-f]+|l_\d+)\s*\+\s*([^+].*)$/);
+      if (arrMatch) {
+        const vName = arrMatch[1];
+        const idxExpr = stripOuterParens(arrMatch[2]);
+        let isArr = false;
+        if (vName.startsWith('g_')) {
+          const gAddr = parseInt(vName.substring(2), 16);
+          const gInfo = globals.get(gAddr);
+          if (gInfo && (gInfo.data || gInfo.isArray || (gInfo.size && gInfo.size > 1))) isArr = true;
+        } else if (vName.startsWith('l_') && current) {
+          const lAddr = parseInt(vName.substring(2), 10);
+          const lInfo = current.locals.get(lAddr);
+          if (lInfo && (lInfo.isArray || (lInfo.size && lInfo.size > 1))) isArr = true;
+        }
+        if (isArr) return `${vName}[${idxExpr}]`;
+      }
       if (kind === 'char') return `*(${addrExpr})`;
       if (kind === 'int') return `(int *)(${addrExpr})`;
       return `(long *)(${addrExpr})`;
@@ -414,6 +430,22 @@ export class LavaXDecompiler {
       const directValuePattern = /^(g_[0-9a-f]+|l_\d+|p_\d+)(?:\[[^\]]+\])?$/;
       const directVar = addrExpr.match(/^&(g_[0-9a-f]+|l_\d+|p_\d+(?:\[[^\]]+\])?|l_\d+(?:\[[^\]]+\])?|g_[0-9a-f]+(?:\[[^\]]+\])?)$/);
       if (directVar) return directVar[1];
+      const arrMatch = stripOuterParens(addrExpr).match(/^&?(g_[0-9a-f]+|l_\d+)\s*\+\s*([^+].*)$/);
+      if (arrMatch) {
+        const vName = arrMatch[1];
+        const idxExpr = stripOuterParens(arrMatch[2]);
+        let isArr = false;
+        if (vName.startsWith('g_')) {
+          const gAddr = parseInt(vName.substring(2), 16);
+          const gInfo = globals.get(gAddr);
+          if (gInfo && (gInfo.data || gInfo.isArray || (gInfo.size && gInfo.size > 1))) isArr = true;
+        } else if (vName.startsWith('l_') && current) {
+          const lAddr = parseInt(vName.substring(2), 10);
+          const lInfo = current.locals.get(lAddr);
+          if (lInfo && (lInfo.isArray || (lInfo.size && lInfo.size > 1))) isArr = true;
+        }
+        if (isArr) return `${vName}[${idxExpr}]`;
+      }
       if (!typed) {
         if (directValuePattern.test(addrExpr)) return addrExpr;
         if (addrExpr.startsWith('&')) return addrExpr.substring(1);
@@ -434,6 +466,7 @@ export class LavaXDecompiler {
     let loopRegions: LoopRegion[] = [];
     // Labels referenced by jumps in the current function (goto targets must always be emitted)
     let referencedLabels = new Set<string>();
+    let labelRefCount = new Map<string, number>();
     // Maps asm line -> label line text for goto-referenced labels in this function
     let referencedLabelLines = new Map<number, string>();
 
@@ -508,7 +541,10 @@ export class LavaXDecompiler {
                 const mt = lines[m].trim();
                 if (!mt || mt.endsWith(':')) continue;
                 const mop = mt.split(/\s+/)[0];
-                if (/^(JMP|JZ|JNZ|RET|CALL|EXIT)$/.test(mop)) { hasControlFlow = true; break; }
+                if (/^(JMP|JZ|JNZ|RET|CALL|EXIT|WriteBlock|Delay|Inkey|CheckKey|getchar|GetWord|ClearScreen|Refresh|TextOut|Box|Line|Circle|Ellipse|Rectangle|Block|printf|putchar|memcpy|memset|memmove|strcpy|strcat|sprintf)$/.test(mop)) {
+                  hasControlFlow = true;
+                  break;
+                }
                 hasBody = true;
               }
               if (hasBody && !hasControlFlow) { stepLine = k; }
@@ -910,7 +946,7 @@ export class LavaXDecompiler {
                   i = targetLine - 1; // leave the L_end label line for the outer scan
                   continue;
                 }
-                if (jLine > targetLine) {
+                if (jLine > targetLine && jLine <= end && (labelRefCount.get(target) || 0) <= 1 && (labelRefCount.get(jL) || 0) <= 1) {
                   // if-else: cond; JZ L_else; then...; JMP L_end; L_else: else...; L_end:
                   // The else recursion starts AT the target line (the `L_else:`
                   // label itself) so a goto-referenced else-label is emitted.
@@ -987,12 +1023,14 @@ export class LavaXDecompiler {
       // reached by a `goto` in the output must be emitted (never consumed by
       // the structured pass).
       referencedLabels = new Set();
+      labelRefCount = new Map();
       referencedLabelLines = new Map();
       for (let k = sLine + 1; k <= eLine; k++) {
         const kt = lines[k].trim();
         if (/^(JMP|JZ|JNZ|CALL)\s+L_/.test(kt)) {
           const label = kt.split(/\s+/)[1];
           referencedLabels.add(label);
+          labelRefCount.set(label, (labelRefCount.get(label) || 0) + 1);
         }
       }
       for (const label of referencedLabels) {
@@ -1355,17 +1393,19 @@ export class LavaXDecompiler {
                 const varMatch = trimmed.match(/^(g_[0-9a-f]+|l_\d+|p_\d+)$/);
                 if (varMatch) {
                   const vName = varMatch[1];
-                  let isArr = false;
-                  if (vName.startsWith('g_')) {
+                  let isPtr = false;
+                  if (vName.startsWith('p_')) {
+                    isPtr = true;
+                  } else if (vName.startsWith('g_')) {
                     const gAddr = parseInt(vName.substring(2), 16);
                     const gInfo = helpers.globals ? helpers.globals.get(gAddr) : null;
-                    if (gInfo && (gInfo.data || gInfo.isArray)) isArr = true;
+                    if (gInfo && (gInfo.data || gInfo.isArray || (gInfo.size && gInfo.size > 1))) isPtr = true;
                   } else if (vName.startsWith('l_') && func) {
                     const lAddr = parseInt(vName.substring(2), 10);
                     const lInfo = func.locals.get(lAddr);
-                    if (lInfo && lInfo.isArray) isArr = true;
+                    if (lInfo && (lInfo.isArray || (lInfo.size && lInfo.size > 1))) isPtr = true;
                   }
-                  if (!isArr) {
+                  if (!isPtr) {
                     val = `&${vName}`;
                   }
                 }

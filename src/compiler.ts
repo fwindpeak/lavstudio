@@ -1173,27 +1173,9 @@ export class LavaXCompiler {
             this.localOffset += size * elementSize;
           }
 
-          // Parse the value expression first
+          // Emit destination variable handle first, then parse expression
+          this.emitVarHandle({ offset: addr, type: token, pointerDepth }, true);
           this.parseExpression();
-          // Then get address for the destination variable
-          // For pointer variables (pointerDepth > 0), they store a full handle (24-bit),
-          // so we treat them as DWORD (4-byte) storage.
-          // We use PUSH_W + PUSH_D 0x800000 + OR to avoid pre-baked type bits from LEA.
-          if (pointerDepth > 0) {
-            // Pointer variable: store as DWORD (handle is 24-bit)
-            this.asm.push(`PUSH_W ${addr}`);
-            this.asm.push('PUSH_D 0x800000');
-            this.asm.push('OR');
-            this.asm.push('PUSH_D 0x40000');
-            this.asm.push('OR');
-          } else {
-            // Normal variable: use pre-computed handle
-            let handleType = 0x10000;
-            if (token === 'int') handleType = 0x20000;
-            else if (token === 'long' || token === 'addr') handleType = 0x40000;
-            this.asm.push(`PUSH_D ${addr | handleType | 0x800000}`);
-          }
-          this.asm.push('SWAP');
           this.asm.push('STORE');
           this.asm.push('POP');
         } else {
@@ -1541,7 +1523,7 @@ export class LavaXCompiler {
         const isCompound = op.endsWith('=') && op.length > 1 && !['==', '!=', '<=', '>='].includes(op);
         if (op === '=' || isCompound) {
           this.parseToken(); // consume op
-          const opSuffix = member.type === 'char' ? 'B' : (member.type === 'int' ? 'W' : 'D');
+          this.emitVarHandle(member, isLocal);
           if (isCompound) {
             const ldPrefix = isLocal ? 'LD_L' : 'LD_G';
             this.asm.push(`${ldPrefix}_${opSuffix} ${member.offset}`);
@@ -1550,8 +1532,6 @@ export class LavaXCompiler {
           } else {
             this.parseAssignment();
           }
-          this.emitVarHandle(member, isLocal);
-          this.asm.push('SWAP');
           this.asm.push('STORE');
           return true;
         }
@@ -1652,6 +1632,7 @@ export class LavaXCompiler {
           // Pointer variables store a 24-bit handle (4 bytes), must use D suffix
           const opSuffix = (variable as any).pointerDepth > 0 ? 'D' :
             (variable.type === 'char' ? 'B' : (variable.type === 'int' ? 'W' : 'D'));
+          this.emitVarHandle(variable, isLocal);
           if (isCompound) {
             const ldPrefix = isLocal ? 'LD_L' : 'LD_G';
             this.asm.push(`${ldPrefix}_${opSuffix} ${variable.offset}`);
@@ -1660,11 +1641,6 @@ export class LavaXCompiler {
           } else {
             this.parseAssignment();
           }
-
-          // Now get the address and prepare for store
-          // Use pre-computed handle (offset | type | baseFlags)
-          this.emitVarHandle(variable, isLocal);
-          this.asm.push('SWAP');
           this.asm.push('STORE');
           return true;
         }
