@@ -4,7 +4,8 @@ import './index.css';
 import { createRoot } from 'react-dom/client';
 import {
   Play, Square, FileCode, Monitor, FolderOpen, Terminal as TerminalIcon,
-  Save, X, Cpu, Binary, SearchCode, Zap, Bug, Globe, Edit, Undo2, Redo2
+  Save, X, Cpu, Binary, SearchCode, Zap, Bug, Globe, Edit, Undo2, Redo2,
+  XCircle, ArrowRightToLine
 } from 'lucide-react';
 import { FileManager } from './components/FileManager';
 import { Terminal as LavaTerminal } from './components/Terminal';
@@ -293,12 +294,54 @@ export function App() {
     setLogs(p => [...p, `New file created: ${name}`]);
   };
 
-  const closeTab = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (tabs.length === 1) return;
-    const newTabs = tabs.filter(t => t.id !== id);
-    setTabs(newTabs);
-    if (activeTabId === id) setActiveTabId(newTabs[0].id);
+  const [tabContextMenu, setTabContextMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!tabContextMenu) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTabContextMenu(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [tabContextMenu]);
+
+  const closeTab = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setTabs(prev => {
+      if (prev.length <= 1) return prev;
+      const index = prev.findIndex(t => t.id === id);
+      const newTabs = prev.filter(t => t.id !== id);
+      if (activeTabId === id) {
+        const nextTab = newTabs[index] || newTabs[index - 1] || newTabs[0];
+        if (nextTab) setActiveTabId(nextTab.id);
+      }
+      return newTabs;
+    });
+  };
+
+  const closeOtherTabs = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setTabs(prev => {
+      const targetTab = prev.find(t => t.id === id);
+      if (!targetTab) return prev;
+      setActiveTabId(targetTab.id);
+      return [targetTab];
+    });
+  };
+
+  const closeTabsToTheRight = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setTabs(prev => {
+      const index = prev.findIndex(t => t.id === id);
+      if (index === -1) return prev;
+      const newTabs = prev.slice(0, index + 1);
+      if (!newTabs.some(t => t.id === activeTabId)) {
+        setActiveTabId(id);
+      }
+      return newTabs;
+    });
   };
 
   useEffect(() => {
@@ -546,6 +589,18 @@ export function App() {
                 key={tab.id}
                 onClick={() => setActiveTabId(tab.id)}
                 onDoubleClick={() => setEditingTabId(tab.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setTabContextMenu({ tabId: tab.id, x: e.clientX, y: e.clientY });
+                }}
+                onAuxClick={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeTab(tab.id);
+                  }
+                }}
                 className={`group flex items-center gap-2 px-3 md:px-4 h-full cursor-pointer border-t-2 transition-all ${activeTabId === tab.id ? 'bg-white/5 border-purple-500 text-white' : 'border-transparent text-neutral-500 hover:text-neutral-300'}`}
               >
                 <FileCode size={12} className={activeTabId === tab.id ? 'text-purple-400' : 'text-neutral-600'} />
@@ -785,6 +840,69 @@ export function App() {
           <span className="text-[10px] font-black uppercase tracking-wider">{t('filesTab')}</span>
         </button>
       </nav>
+
+      {/* Tab Context Menu */}
+      {tabContextMenu && (
+        <div
+          className="fixed inset-0 z-50 bg-transparent"
+          onClick={() => setTabContextMenu(null)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setTabContextMenu(null);
+          }}
+        >
+          <div
+            style={{
+              top: Math.min(tabContextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 130),
+              left: Math.min(tabContextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 180)
+            }}
+            className="fixed min-w-44 rounded-xl bg-neutral-900/95 backdrop-blur-md border border-white/10 p-1.5 shadow-2xl text-xs flex flex-col gap-0.5"
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+          >
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                closeTab(tabContextMenu.tabId);
+                setTabContextMenu(null);
+              }}
+              disabled={tabs.length <= 1}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-neutral-300 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-30 disabled:hover:bg-transparent text-left w-full cursor-pointer disabled:cursor-not-allowed"
+            >
+              <X size={13} className="text-neutral-400" />
+              <span>{t('closeTab')}</span>
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                closeOtherTabs(tabContextMenu.tabId);
+                setTabContextMenu(null);
+              }}
+              disabled={tabs.length <= 1}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-neutral-300 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-30 disabled:hover:bg-transparent text-left w-full cursor-pointer disabled:cursor-not-allowed"
+            >
+              <XCircle size={13} className="text-purple-400" />
+              <span>{t('closeOtherTabs')}</span>
+            </button>
+            {tabs.findIndex(t => t.id === tabContextMenu.tabId) < tabs.length - 1 && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeTabsToTheRight(tabContextMenu.tabId);
+                  setTabContextMenu(null);
+                }}
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-neutral-300 hover:text-white hover:bg-white/10 transition-colors text-left w-full cursor-pointer"
+              >
+                <ArrowRightToLine size={13} className="text-blue-400" />
+                <span>{t('closeRightTabs')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
