@@ -1,6 +1,9 @@
 
 import {
   GLOBAL_RAM_START,
+  TEXT_OFFSET,
+  GBUF_OFFSET,
+  GBUF_OFFSET_LVM,
   HANDLE_BASE_EBP,
   HANDLE_TYPE_BYTE,
   HANDLE_TYPE_DWORD,
@@ -22,6 +25,8 @@ import { SYSCALL_MAP, SYSCALL_OP_MAP } from './vm/SyscallMetadata';
 const VALUE_CONSUMER_OPS = new Set([
   'ADD','SUB','MUL','DIV','MOD','AND','OR','XOR','SHL','SHR',
   'EQ','NEQ','LT','GT','LE','GE','L_AND','L_OR',
+  'ADD_C','SUB_C','MUL_C','DIV_C','MOD_C','SHL_C','SHR_C',
+  'EQ_C','NEQ_C','GT_C','LT_C','GE_C','LE_C',
   'STORE','SWAP','NEG','NOT','L_NOT',
   'INC_PRE','DEC_PRE','INC_POS','DEC_POS','DUP',
 ]);
@@ -108,9 +113,21 @@ export class LavaXDecompiler {
     if (asm.startsWith("//")) return asm;
     const lines = asm.split('\n');
     const addrToName = new Map<number, string>();
-    const globals = new Map<number, { size: number, data?: number[] }>();
+    const globals = new Map<number, { size: number, data?: number[], elemSize?: number }>();
     this.labelToAddr.clear();
     this.addrToLine.clear();
+
+    // The SPACE instruction sets the top of the global RAM area. Any raw
+    // PUSH_D/PUSH_W literal at or above it is a VALUE (constant), not a global
+    // address — mistaking e.g. 0x7fff / 0xff00 for globals creates fake
+    // `char g_7fff[32513]` declarations that blow the recompiled SPACE past
+    // 0xffff (truncating the frame base to a tiny value). Default: allow the
+    // full 0x2000..0x1ffff range when SPACE is absent, preserving old behavior.
+    let globalEnd = 0x20000;
+    for (const line of lines) {
+      const mt = line.trim().match(/^SPACE\s+(\d+)/);
+      if (mt) { globalEnd = parseInt(mt[1], 10); break; }
+    }
 
     lines.forEach((l, idx) => {
       const t = l.trim();
@@ -122,7 +139,23 @@ export class LavaXDecompiler {
       }
     });
 
-    lines.forEach(line => {
+    // FUNC instruction lines -> their enclosing label address (function entry)
+    const funcEntryByLine = new Map<number, number>();
+    for (let k = 0; k < lines.length; k++) {
+      const kt = lines[k].trim();
+      if (kt.startsWith('FUNC ') || kt === 'FUNC') {
+        for (let j = k - 1; j >= 0; j--) {
+          const jt = lines[j].trim();
+          if (jt.endsWith(':')) {
+            const lAddr = this.labelToAddr.get(jt.slice(0, -1));
+            if (lAddr !== undefined) funcEntryByLine.set(k, lAddr);
+            break;
+          }
+        }
+      }
+    }
+
+    lines.forEach((line, idx) => {
       const t = line.trim();
       if (t.startsWith('JMP') && !Array.from(addrToName.values()).includes('main')) {
         const lbl = t.split(' ')[1];
@@ -133,15 +166,27 @@ export class LavaXDecompiler {
             const addr = this.labelToAddr.get(label)!;
             if (!addrToName.has(addr)) addrToName.set(addr, `func_${label.substring(2)}`);
         }
-      } else if (/^LD_G_[BWD]\s/.test(t) || /^LEA_G_[BWD]\s/.test(t)) {
-          // Direct global address load (LD_G_O_*/LEA_G_O_* are offset-indexed
-          // accesses whose base is on the stack — the numeric operand is an
-          // array offset, NOT a global address).
+      } else if (t.startsWith('FUNC ') || t === 'FUNC') {
+        // Every FUNC instruction is a function entry point, even if the
+        // function is never CALLed (e.g. an interrupt/indirect entry).
+        // The entry address is the label directly before the FUNC line; we
+        // resolve it lazily here via the per-line index we already have.
+        const funcAddr = funcEntryByLine.get(idx);
+        if (funcAddr !== undefined && !addrToName.has(funcAddr)) {
+          addrToName.set(funcAddr, `func_${funcAddr.toString(16).padStart(4, '0')}`);
+        }
+      } else if (/^LD_G_[BWD]\s/.test(t) || /^LEA_G_[BWD]\s/.test(t) || /^LD_G_O_[BWD]\s/.test(t) || /^LEA_G_O_[BWD]\s/.test(t)) {
+          // Direct global address load, or an offset-indexed access whose base
+          // (the numeric operand) is itself a global array. Recording the access
+          // width for the base matters: `LD_G_O_W 10840` means g_2a58 (an int[]
+          // in the original source) is word-indexed — declaring it as a char[]
+          // array turns `*(int *)(g_2a58 + i*2)` back into byte semantics.
           const addr = parseInt(t.split(' ')[1]);
           // Infer the variable width from the access kind: B=1, W=2, D=4.
           // Byte accesses (`LD_G_B 0x34e2`) mean a `char` — misdeclaring them as
           // `int` (4 bytes) shifts every later global's address on recompile.
-          const width = /_B$/.test(t) ? 1 : (/_W$/.test(t) ? 2 : 4);
+          const opTok = t.split(' ')[0];
+          const width = /_B$/.test(opTok) ? 1 : (/_W$/.test(opTok) ? 2 : 4);
           const existing = globals.get(addr);
           if (existing) {
             if (existing.size > width) existing.size = width;
@@ -172,7 +217,7 @@ export class LavaXDecompiler {
         // offsets (e.g. a WriteBlock data pointer), not independent globals.
         const insideArray = Array.from(globals.entries()).some(([start, info]) =>
           info.data && addr >= start && addr < start + info.size);
-        if (addr >= GLOBAL_RAM_START && addr < 0x20000 && !globals.has(addr) && !insideArray) globals.set(addr, { size: 4 });
+        if (addr >= GLOBAL_RAM_START && addr < globalEnd && !globals.has(addr) && !insideArray) globals.set(addr, { size: 4 });
         }
     });
 
@@ -290,7 +335,7 @@ export class LavaXDecompiler {
         }
         return null;
       };
-      if (!hasHandleBits && val >= GLOBAL_RAM_START) {
+      if (!hasHandleBits && val >= GLOBAL_RAM_START && val < globalEnd) {
         const inArray = resolveInArray(val);
         if (inArray !== null) return inArray;
         return `g_${val.toString(16)}`;
@@ -308,7 +353,7 @@ export class LavaXDecompiler {
       }
       const inArray = resolveInArray(addr);
       if (inArray !== null) return inArray;
-      if (globals.has(addr) || addr >= GLOBAL_RAM_START) return `g_${addr.toString(16)}`;
+      if (globals.has(addr) || (addr >= GLOBAL_RAM_START && addr < globalEnd)) return `g_${addr.toString(16)}`;
       return String(addr);
     };
 
@@ -369,9 +414,14 @@ export class LavaXDecompiler {
         if (addrExpr.startsWith('&')) return addrExpr.substring(1);
         return `*(${addrExpr})`;
       }
+      // LavaX compiler convention: `(int *)addr = v` stores v at addr (cast
+      // expression IS the address), and `(int *)addr` in an rvalue reads it.
+      // An explicit deref `*(int *)(addr)` would be compiled as cast→LD_IND
+      // (read) then the outer `*` as CPTR→LD_IND (a second read) — corrupting
+      // the target. Keep the cast form for both store targets and reads.
       if (typed.kind === 'char') return `*(${addrExpr})`;
-      if (typed.kind === 'int') return `*(int *)(${addrExpr})`;
-      return `*(long *)(${addrExpr})`;
+      if (typed.kind === 'int') return `(int *)(${addrExpr})`;
+      return `(long *)(${addrExpr})`;
     };
 
     let emittedLabels = new Set<string>();
@@ -379,6 +429,8 @@ export class LavaXDecompiler {
     let loopRegions: LoopRegion[] = [];
     // Labels referenced by jumps in the current function (goto targets must always be emitted)
     let referencedLabels = new Set<string>();
+    // Maps asm line -> label line text for goto-referenced labels in this function
+    let referencedLabelLines = new Map<number, string>();
 
     // ---- Structured control-flow: pre-analyze loop regions for one function ----
     // Returns loop regions ordered by start line. Each region describes a
@@ -435,19 +487,27 @@ export class LavaXDecompiler {
             if (!pureCondition) continue;
             // Step section: find the label nearest before the trailing JMP that
             // still has instructions after it (for-loops: `L_FSTEP: i++; JMP L_start`).
-            // A bare label directly before the JMP (e.g. an if-else end label) or
-            // the loop-header label itself is NOT a step section.
+            // ONLY the label directly adjacent to the JMP is a candidate — a step
+            // section must be control-flow-free (just INC/DEC/assignments). If the
+            // adjacent label fails (contains JZ/JNZ/JMP/RET/CALL or is an empty
+            // jump-target label), this is NOT a for-loop; we must not search further
+            // back, because a non-adjacent if-else branch is not a step either and
+            // treating it as one swallows the surrounding labels.
             let stepLine: number | null = null;
             for (let k = targetLine - 2; k > jLine; k--) {
               const lt = lines[k].trim();
-              if (lt.endsWith(':')) {
-                let hasBody = false;
-                for (let m = k + 1; m < targetLine - 1; m++) {
-                  const mt = lines[m].trim();
-                  if (mt && !mt.endsWith(':')) { hasBody = true; break; }
-                }
-                if (hasBody) { stepLine = k; break; }
+              if (!lt.endsWith(':')) continue;
+              let hasBody = false;
+              let hasControlFlow = false;
+              for (let m = k + 1; m < targetLine - 1; m++) {
+                const mt = lines[m].trim();
+                if (!mt || mt.endsWith(':')) continue;
+                const mop = mt.split(/\s+/)[0];
+                if (/^(JMP|JZ|JNZ|RET|CALL|EXIT)$/.test(mop)) { hasControlFlow = true; break; }
+                hasBody = true;
               }
+              if (hasBody && !hasControlFlow) { stepLine = k; }
+              break; // only the label adjacent to the JMP is considered
             }
             regions.push({ kind: 'while', startLine: i, endLine: targetLine, startLabel: jL, endLabel: target, stepLine, condLine: i });
           }
@@ -524,12 +584,25 @@ export class LavaXDecompiler {
       let bSrc = "";
       let pendingBranchCond: string | null = null;
       for (let i = start; i <= end; i++) {
+        // Any line that IS the definition of a goto-referenced label must be
+        // emitted even if a structured pass would otherwise consume it.
+        const refLabelLine = referencedLabelLines.get(i);
+        if (refLabelLine && !emittedLabels.has(refLabelLine)) {
+          emittedLabels.add(refLabelLine);
+          bSrc += `${refLabelLine}\n`;
+        }
         // do-while: entering the loop body's first line consumes the whole loop
         const doWhileRegion = loopRegions.find(r => r.kind === 'do-while' && r.startLine === i);
         if (doWhileRegion) {
           const cond = computeDoWhileCond(doWhileRegion);
           const innerLoops = [...loops, { startLabel: doWhileRegion.startLabel, endLabel: doWhileRegion.endLabel, stepLine: null }];
           const bodySrc = decompileBlock(i + 1, doWhileRegion.condLine - 1, indent + "  ", innerLoops);
+          // A `goto` may jump back into the loop header (e.g. a shared exit-point
+          // label that doubles as the do-while header) — keep the label in that case.
+          if (referencedLabels.has(doWhileRegion.startLabel) && !emittedLabels.has(`${doWhileRegion.startLabel}:`)) {
+            emittedLabels.add(`${doWhileRegion.startLabel}:`);
+            bSrc += `${indent}${doWhileRegion.startLabel}:\n`;
+          }
           bSrc += `${indent}do {\n${bodySrc}${indent}} while (${cond});\n`;
           i = doWhileRegion.condLine; // trailing JNZ consumed by the do-while
           continue;
@@ -581,7 +654,20 @@ export class LavaXDecompiler {
           bSrc += `${t}\n`;
           continue;
         }
-        const parts = t.split(/\s+/), op = parts[0], args = parts.slice(1);
+        let parts: string[], op: string, args: string[];
+        // PUSH_STR carries a string literal that may contain runs of spaces
+        // (e.g. `printf("   text")` for centered output). Splitting on
+        // whitespace would collapse them; grab the raw quoted argument instead.
+        const strMatch = t.match(/^(PUSH_STR)\s+(.*)$/);
+        if (strMatch) {
+          op = strMatch[1];
+          parts = [op];
+          args = [strMatch[2]];
+        } else {
+          parts = t.split(/\s+/);
+          op = parts[0];
+          args = parts.slice(1);
+        }
         
         // Pattern 1: PUSH_*  value + PUSH_D encoded_addr + SWAP + STORE + POP (local array initialization)
         if ((op === 'PUSH_B' || op === 'PUSH_W' || op === 'PUSH_D') && i + 4 <= end) {
@@ -676,7 +762,14 @@ export class LavaXDecompiler {
                 bSrc += `${indent}return;\n`;
               }
           }
-          if (op === 'EXIT' && current?.name !== 'main') bSrc += `${indent}exit(0);\n`;
+          if (op === 'EXIT') {
+            // EXIT terminates the whole VM — in a non-main function the compiler
+            // emits exit(0) so the program stops (matching official semantics).
+            // Inside main it is the program end too: emit exit(0) rather than
+            // silently dropping the statement (which would turn `if (x==0) EXIT`
+            // into an empty if and change behavior).
+            bSrc += `${indent}exit(0);\n`;
+          }
           continue;
         }
 
@@ -814,8 +907,10 @@ export class LavaXDecompiler {
                 }
                 if (jLine > targetLine) {
                   // if-else: cond; JZ L_else; then...; JMP L_end; L_else: else...; L_end:
+                  // The else recursion starts AT the target line (the `L_else:`
+                  // label itself) so a goto-referenced else-label is emitted.
                   const thenSrc = decompileBlock(i + 1, targetLine - 1, indent + "  ", loops);
-                  const elseSrc = decompileBlock(targetLine + 1, jLine - 1, indent + "  ", loops);
+                  const elseSrc = decompileBlock(targetLine, jLine - 1, indent + "  ", loops);
                   bSrc += `${indent}if (${condFor(op === 'JNZ')}) {\n${thenSrc}${indent}} else {\n${elseSrc}${indent}}\n`;
                   i = jLine - 1;
                   continue;
@@ -856,7 +951,13 @@ export class LavaXDecompiler {
           continue;
         }
         const nO = i + 1 <= end ? lines[i+1].trim() : "";
-        const iSP = op === 'STORE' && nO === 'POP';
+        // STORE; POP followed by a JZ/JNZ means the stored value is used as a
+        // branch condition (`var = func(); if (var)` compiles to
+        // `PUSH &var; CALL; STORE; POP; JZ` — STORE leaves the value on the stack,
+        // POP peeks it, JZ tests it). In that case STORE must NOT be emitted as a
+        // statement; its value must stay available for the JZ.
+        const nO2 = i + 2 <= end ? lines[i+2].trim().split(/\s+/)[0] : "";
+        const iSP = op === 'STORE' && nO === 'POP' && nO2 !== 'JZ' && nO2 !== 'JNZ';
         this.handleOp(
           op,
           args,
@@ -881,10 +982,19 @@ export class LavaXDecompiler {
       // reached by a `goto` in the output must be emitted (never consumed by
       // the structured pass).
       referencedLabels = new Set();
+      referencedLabelLines = new Map();
       for (let k = sLine + 1; k <= eLine; k++) {
         const kt = lines[k].trim();
         if (/^(JMP|JZ|JNZ|CALL)\s+L_/.test(kt)) {
-          referencedLabels.add(kt.split(/\s+/)[1]);
+          const label = kt.split(/\s+/)[1];
+          referencedLabels.add(label);
+        }
+      }
+      for (const label of referencedLabels) {
+        const lAddr = this.labelToAddr.get(label);
+        if (lAddr !== undefined) {
+          const lLine = this.addrToLine.get(lAddr);
+          if (lLine !== undefined) referencedLabelLines.set(lLine, `${label}:`);
         }
       }
         current = { name: info.name, locals: new Map(), params: info.params, returnsValue: info.returnsValue }; stack = [];
@@ -893,10 +1003,24 @@ export class LavaXDecompiler {
           const off = parseInt(match[1], 10);
           if (!current.locals.has(off)) current.locals.set(off, { size: 4, isArray: false });
         }
+        // Detect buffer-style locals: a local whose address is passed to
+        // memset/memcpy/memmove/fwrite/fread with a constant byte count. Such
+        // locals are arrays in the original source (e.g. `char buf[64]`); declaring
+        // them as `int l_x` shrinks the FUNC frame so the copy overwrites adjacent
+        // locals (e.g. a file handle) — the root cause of broken recompiled lavs.
+        for (const m of body.matchAll(/(?:memset|memcpy|memmove|fwrite|fread)\(\s*&?\s*l_(\d+)[^,]*,\s*[^,]+,\s*(\d+)/g)) {
+          const off = parseInt(m[1], 10);
+          const size = parseInt(m[2], 10);
+          if (size > 4) {
+            const existing = current.locals.get(off);
+            if (existing && !existing.isArray) current.locals.set(off, { size, isArray: true });
+          }
+        }
         const returnType = current.returnsValue && current.name !== 'main' ? 'int' : 'void';
         bodySrc += `${returnType} ${current.name}(${Array.from({length: current.params}, (_, j) => `int p_${5+j*4}`).join(', ')}) {\n`;
         Array.from(current.locals.entries()).sort((a, b) => a[0] - b[0]).forEach(([off, info]) => {
-          if (info.isArray) bodySrc += `  char l_${off}[] = { ${info.data?.join(', ')} };\n`;
+          if (info.isArray && info.data) bodySrc += `  char l_${off}[] = { ${info.data.join(', ')} };\n`;
+          else if (info.isArray) bodySrc += `  char l_${off}[${info.size}];\n`;
           else bodySrc += `  int l_${off};\n`;
         });
         bodySrc += body + "}\n\n";
@@ -910,6 +1034,20 @@ export class LavaXDecompiler {
       if (!globals.has(addr)) globals.set(addr, { size: 4 });
     });
 
+    // WriteBlock/GetBlock buffers: the last argument is a byte buffer (the
+    // original source declares e.g. `char Screen[1600]`), used only via its
+    // address. If the width pass saw an occasional wider read (LD_G_D) it would
+    // size it `long g_x[N]`, which makes the recompiled call emit LD_G_D (read
+    // value) instead of pushing the address. Force byte arrays for such globals.
+    for (const match of bodySrc.matchAll(/(?:WriteBlock|GetBlock)\([^;]*?,\s*(g_[0-9a-f]+)\s*\)/g)) {
+      const addr = parseInt(match[1].substring(2), 16);
+      const info = globals.get(addr);
+      if (info && !info.data) {
+        info.isArray = true;
+        info.elemSize = 1;
+      }
+    }
+
     // After collecting all globals, refine scalar types using address spacing:
     // adjacent scalars with a 1-byte gap are `char`, 2-byte `int`, 4-byte `long`.
     // This fixes byte variables that were only ever read via LD_G_D (a 4-byte
@@ -920,10 +1058,16 @@ export class LavaXDecompiler {
       for (let i = 0; i < addrs.length; i++) {
         const info = globals.get(addrs[i])!;
         if (info.data) continue; // arrays already sized by their INIT length
-        const nextAddr = addrs[i + 1];
+        // The SPACE instruction gives the top of the global area: a global that
+        // is the last one referenced still extends to SPACE (e.g. a sprintf
+        // buffer used only via its address — its byte count is never observed
+        // by an access). Treat SPACE as the next address so the tail gap is
+        // sized correctly and the recompiled SPACE matches the official one.
+        const nextAddr = addrs[i + 1] ?? globalEnd;
         if (nextAddr === undefined) continue;
-        const nextInfo = globals.get(nextAddr)!;
-        if (nextInfo.data) continue; // next is an array — cannot infer gap
+        // `nextInfo.data` (a constant INIT array) does NOT block inferring the
+        // CURRENT global's size: the gap up to the array is still this global's
+        // span (e.g. `char Screen[1600]` before a const bitmap array).
         const gap = nextAddr - addrs[i];
         if (gap === 1) info.size = 1;
         else if (gap === 2) info.size = 2;
@@ -931,8 +1075,17 @@ export class LavaXDecompiler {
         else if (gap > 4) {
           // A gap larger than any scalar means this is an uninitialised array
           // (e.g. a WriteBlock bitmap) that occupies the whole gap. Declare it
-          // as a byte array so the following globals stay address-aligned.
+          // as an array so the following globals stay address-aligned. If the
+          // access-width pass already inferred a scalar element width (1/2/4)
+          // AND the gap is an exact multiple of it, keep that element size
+          // (`int g_x[25]`). Otherwise the gap is a byte buffer (e.g. a
+          // sprintf target `char g_x[6]`) even if some access read a wider
+          // value from it — sizing it as `long g_x[1]` would leave a hole.
           info.isArray = true;
+          if (info.elemSize === undefined &&
+              (info.size === 1 || info.size === 2 || info.size === 4) && gap % info.size === 0) {
+            info.elemSize = info.size;
+          }
           info.size = gap;
         }
       }
@@ -944,7 +1097,17 @@ export class LavaXDecompiler {
         if (info.data) {
           src += `char g_${addr.toString(16)}[] = { ${info.data.map(b => '0x' + b.toString(16)).join(', ')} };\n`;
         } else if (info.isArray) {
-          src += `char g_${addr.toString(16)}[${info.size}];\n`;
+          // Keep the access-width element size if known (2 → int[], 4 → long[]).
+          const elemSize = info.elemSize || (info.size === 2 ? 2 : (info.size === 4 ? 4 : 1));
+          if (elemSize === 2) {
+            const count = Math.floor(info.size / 2);
+            src += `int g_${addr.toString(16)}[${count}];\n`;
+          } else if (elemSize === 4) {
+            const count = Math.floor(info.size / 4);
+            src += `long g_${addr.toString(16)}[${count}];\n`;
+          } else {
+            src += `char g_${addr.toString(16)}[${info.size}];\n`;
+          }
         } else if (info.size === 1) {
           src += `char g_${addr.toString(16)};\n`;
         } else if (info.size === 2) {
@@ -955,6 +1118,8 @@ export class LavaXDecompiler {
     });
     src += "\n";
     src += bodySrc;
+    // Convert internal typed-handle markers to standard C pointer casts.
+    src = src.replace(/__lavptr_(char|int|long)__\(/g, (_m, t: string) => `(${t} *)(`);
     return src;
   }
 
@@ -996,14 +1161,17 @@ export class LavaXDecompiler {
     switch (op) {
       case 'PUSH_B': case 'PUSH_W': case 'PUSH_D': stack.push(args[0]); break;
       case 'PUSH_STR': stack.push(args.join(' ')); break;
+      case 'LD_TEXT': stack.push(String(TEXT_OFFSET)); break;
+      case 'LD_GRAP': stack.push(String(GBUF_OFFSET)); break;
+      case 'LD_GBUF': stack.push(String(GBUF_OFFSET_LVM)); break;
       case 'LD_G_B': case 'LD_G_W': case 'LD_G_D': stack.push(`g_${parseInt(args[0]).toString(16)}`); break;
       case 'LD_L_B': case 'LD_L_W': case 'LD_L_D': stack.push(getLocal(parseInt(args[0]))); break;
-      case 'LEA_G_B': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('char', `${helpers.getGlobalAddr(parseInt(args[0]))} + ${idx}`)); break; }
-      case 'LEA_G_W': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('int', `${helpers.getGlobalAddr(parseInt(args[0]))} + ${idx}`)); break; }
-      case 'LEA_G_D': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('long', `${helpers.getGlobalAddr(parseInt(args[0]))} + ${idx}`)); break; }
-      case 'LEA_L_B': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('char', `${getAddr(parseInt(args[0]))} + ${idx}`)); break; }
-      case 'LEA_L_W': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('int', `${getAddr(parseInt(args[0]))} + ${idx}`)); break; }
-      case 'LEA_L_D': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('long', `${getAddr(parseInt(args[0]))} + ${idx}`)); break; }
+      case 'LEA_G_B': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('char', `${helpers.getGlobalAddr(parseInt(args[0]))} + (${idx})`)); break; }
+      case 'LEA_G_W': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('int', `${helpers.getGlobalAddr(parseInt(args[0]))} + (${idx})`)); break; }
+      case 'LEA_G_D': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('long', `${helpers.getGlobalAddr(parseInt(args[0]))} + (${idx})`)); break; }
+      case 'LEA_L_B': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('char', `${getAddr(parseInt(args[0]))} + (${idx})`)); break; }
+      case 'LEA_L_W': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('int', `${getAddr(parseInt(args[0]))} + (${idx})`)); break; }
+      case 'LEA_L_D': { const idx = resolveAddr(stack.pop()); stack.push(helpers.typedHandle('long', `${getAddr(parseInt(args[0]))} + (${idx})`)); break; }
       case 'LEA_OFT': if (stack.length) stack[stack.length - 1] = `(${resolveAddr(stack[stack.length - 1])} + ${args[0]})`; break;
       case 'LEA_L_PH': if (stack.length) stack[stack.length - 1] = `(${resolveAddr(stack[stack.length - 1])} + ${args[0]})`; break;
       case 'LEA_ABS': stack.push(getAddr(parseInt(args[0]))); break;
@@ -1034,15 +1202,17 @@ export class LavaXDecompiler {
         break;
       }
       case 'POP': if (stack.length) { const v = resolveAddr(stack.pop())!; if (v.includes('(') || v.includes('=') || v.includes('++') || v.includes('--')) emit(v); } break;
-      case 'ADD': case 'SUB': case 'MUL': case 'DIV': case 'MOD': case 'AND': case 'OR': case 'XOR': case 'SHL': case 'SHR': case 'EQ': case 'NEQ': case 'LT': case 'GT': case 'LE': case 'GE': case 'L_AND': case 'L_OR': { const b = resolveOperand(stack.pop() || "0"), a = resolveOperand(stack.pop() || "0"); const ops:any = {ADD:'+',SUB:'-',MUL:'*',DIV:'/',MOD:'%',AND:'&',OR:'|',XOR:'^',SHL:'<<',SHR:'>>',EQ:'==',NEQ:'!=',LT:'<',GT:'>',LE:'<=',GE:'>=',L_AND:'&&',L_OR:'||'}; stack.push(`(${a} ${ops[op]} ${b})`); break; }
+      case 'ADD': case 'SUB': case 'MUL': case 'DIV': case 'MOD': case 'AND': case 'OR': case 'XOR': case 'SHL': case 'SHR': case 'EQ': case 'NEQ': case 'LT': case 'GT': case 'LE': case 'GE': case 'L_AND': case 'L_OR': { const b = (op === 'ADD' || op === 'SUB') ? resolveOperand(stack.pop() || "0") : (stack.pop() || "0"); const a = (op === 'ADD' || op === 'SUB') ? resolveOperand(stack.pop() || "0") : (stack.pop() || "0"); const ops:any = {ADD:'+',SUB:'-',MUL:'*',DIV:'/',MOD:'%',AND:'&',OR:'|',XOR:'^',SHL:'<<',SHR:'>>',EQ:'==',NEQ:'!=',LT:'<',GT:'>',LE:'<=',GE:'>=',L_AND:'&&',L_OR:'||'}; stack.push(`(${a} ${ops[op]} ${b})`); break; }
       case 'ADD_C': case 'SUB_C': case 'MUL_C': case 'DIV_C': case 'MOD_C': case 'SHL_C': case 'SHR_C': case 'EQ_C': case 'NEQ_C': case 'GT_C': case 'LT_C': case 'GE_C': case 'LE_C': {
         const a = stack.pop() || '0';
         let imm = args[0] || '0';
-        // A large immediate (>= GLOBAL_RAM_START) is a global address used in
-        // pointer arithmetic (e.g. `ADD_C 8796` for `g_225c + index`). Resolve it
-        // to the global symbol so the recompiled layout stays correct.
+        // Only ADD_C/SUB_C immediates are treated as addresses: pointer
+        // arithmetic (`ADD_C 8796` for `g_225c + index`) uses them, but a
+        // comparison like `fsize() != 8192` uses 8192 as an ordinary VALUE that
+        // happens to equal GLOBAL_RAM_START — resolving it to `g_2000` breaks the
+        // recompiled comparison.
         const immNum = parseInt(imm, 10);
-        if (!isNaN(immNum) && immNum >= GLOBAL_RAM_START) {
+        if ((op === 'ADD_C' || op === 'SUB_C') && !isNaN(immNum) && immNum >= GLOBAL_RAM_START) {
           imm = resolveAddr(imm);
         }
         const ops:any = {ADD_C:'+',SUB_C:'-',MUL_C:'*',DIV_C:'/',MOD_C:'%',SHL_C:'<<',SHR_C:'>>',EQ_C:'==',NEQ_C:'!=',GT_C:'>',LT_C:'<',GE_C:'>=',LE_C:'<='};
@@ -1077,7 +1247,9 @@ export class LavaXDecompiler {
           const baseToExpr = (baseOffset: number, dynamicExpr?: string) => {
             const baseAddr = isLocal ? getAddr(baseOffset) : helpers.getGlobalAddr(baseOffset);
             if (!dynamicExpr) return baseAddr;
-            return `(${baseAddr} + ${helpers.stripOuterParens(dynamicExpr)})`;
+            // Parenthesize the dynamic part: it may contain low-precedence ops
+            // (e.g. `<< 1`), and `a + b << 1` in C parses as `(a + b) << 1`.
+            return `(${baseAddr} + (${helpers.stripOuterParens(dynamicExpr)}))`;
           };
           if (directNumeric !== null) return baseToExpr(directNumeric + inlineOffset);
           for (const match of forms) {
@@ -1089,7 +1261,7 @@ export class LavaXDecompiler {
           const numericEval = /^[-\d\s|]+$/.test(normalized) ? parseInt(normalized, 10) : NaN;
           if (!isNaN(numericEval)) return baseToExpr(numericEval + inlineOffset);
           const fallbackBase = isLocal ? getAddr(inlineOffset) : helpers.getGlobalAddr(inlineOffset);
-          return `(${fallbackBase} + ${normalized})`;
+          return `(${fallbackBase} + (${normalized}))`;
         };
         stack.push(helpers.formatTypedRead(buildOffsetAddress(rawOffsetExpr), kind));
         break;

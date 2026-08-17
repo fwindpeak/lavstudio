@@ -49,21 +49,20 @@
 ## 🟡 P1 - 高优先级（影响功能完整性）
 
 ### DC-001: 反编译器改进
-- **状态**: ⚠️ 大幅改进 (2026-05 轮次)
-- **模块**: Decompiler (`src/decompiler.ts`)
+- **状态**: ✅ 30/30 官方 lav 完整闭环 (2026-05 轮次)
+- **模块**: Decompiler (`src/decompiler.ts`), Compiler (`src/compiler.ts`)
 - **本轮完成**:
-  - ✅ **循环结构恢复**：`while` / `do-while` / `for`（含 init+step 提取）、`break` / `continue`
-  - ✅ 循环区间预分析（`buildLoopRegions`）+ 递归结构输出；while 误判修复（条件块须紧邻循环头，避免把 while(1) 内的 if 当循环）
-  - ✅ **全局变量类型推断**：按访问宽度（LD_G_B/W/D）推断 char/int/long，并用地址间距修正（相邻差 1/2/4）
-  - ✅ **数组内部偏移解析**：`g_2b56` → `g_2b26 + 48`（WriteBlock 位图数据指针不再分裂成幽灵标量）
-  - ✅ **地址常量解析**：`ADD_C 8796` / `ADD` 操作数中 >= 0x2000 的立即数解析为全局符号
-  - ✅ **带类型位句柄**：`0x134da`（BYTE 类型位 + 0x34da）正确剥位
-  - ✅ 赋值表达式括号保留、被引用标签强制保留、修复 `LD_G_O_*` 偏移误判
-  - ✅ **闭环验证**：`verify_docs_vm_stress.ts`（FLOW 238）通过；`verify_loop_closure.ts`（5 循环模式）通过；`verify_official_closed_loop.ts`（13/30 白名单）通过；xpw.lav 反编译→重编译后状态变量一致（不再"运行出错"）
+  - ✅ **30 个官方 lav 全部完成闭环**：反编译→重编译→运行与官方行为一致（`verify_official_closed_loop.ts` 30/30）
+  - ✅ 循环结构恢复：while/do-while/for + break/continue；step 误判修复（仅紧邻 JMP 的标签候选；do-while 循环头标签保留）
+  - ✅ 全局变量类型推断（char/int/long 按访问宽度 + 地址间距）、数组内部偏移解析（`g_2b26+48`）、地址常量解析（ADD_C/ADD 操作数）
+  - ✅ **syscall hasReturn 对齐官方**：strcpy/strcat/Secret 改 void；FileList 恢复 int
+  - ✅ **CALL 返回值消费**：VALUE_CONSUMER_OPS 补全 `_C` 操作符（ADD_C 等），修复 `*(0)` 地址丢失
+  - ✅ LEA 索引括号、if-else else 边界（含入口标签）、被引用标签强制输出（referencedLabelLines）、FUNC 函数边界（含无 CALL 的函数）
+  - ✅ **编译器兼容官方源码**：SEEK_SET/CUR/END 常量、do-while 缺分号、C 标签（`exit_SetMark:`）、嵌套裸块 `{ { } }`
+  - ✅ **22.lav (Reader2_29) 完整闭环**：原版源码编译 + 反编译重编译，行为与官方 22.lav 完全一致（VRAM/hash/文本）
 - **待完善**:
-  - 官方 lav 大型程序（6502 模拟器、编译器源码等）的深层 goto/switch 结构恢复（17 个 WARN）
   - 数组索引表达式可读性（`*(&x + (g = 0))` → `x[0]`）
-  - xpw 等图形程序文本渲染仍有 ~52 bit 像素级差异（约 0.4%），疑为 TextOut 坐标/字符串细节
+  - xpw 等图形程序文本渲染仍有 ~52 bit 像素级差异（约 0.4%）
 
 ---
 

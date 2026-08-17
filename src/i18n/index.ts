@@ -11,7 +11,6 @@ const en = {
   // Header actions
   examples: 'EXAMPLES',
   build: 'BUILD',
-  assemble: 'ASSEMBLE',
   decompile: 'DECOMPILE',
   start: 'START',
   stop: 'STOP',
@@ -19,7 +18,6 @@ const en = {
 
   // Editor view modes
   source: 'Source',
-  assembly: 'Assembly',
   binary: 'Binary',
   saveToVFS: 'SAVE TO VFS',
   noBinaryData: 'No binary data available',
@@ -128,7 +126,6 @@ const zhCN: TranslationDictionary = {
   // Header actions
   examples: '示例',
   build: '编译',
-  assemble: '汇编',
   decompile: '反编译',
   start: '运行',
   stop: '停止',
@@ -136,7 +133,6 @@ const zhCN: TranslationDictionary = {
 
   // Editor view modes
   source: '源代码',
-  assembly: '汇编',
   binary: '二进制',
   saveToVFS: '保存到VFS',
   noBinaryData: '暂无二进制数据',

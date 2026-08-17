@@ -407,7 +407,11 @@ export class LavaXCompiler {
     this.defines = new Map([
       ['NULL', '0'],
       ['TRUE', '1'],
-      ['FALSE', '0']
+      ['FALSE', '0'],
+      // Official LavaX stdio seek constants (fseek whence)
+      ['SEEK_SET', '0'],
+      ['SEEK_CUR', '1'],
+      ['SEEK_END', '2'],
     ]);
     this.initializers = [];
 
@@ -589,6 +593,17 @@ export class LavaXCompiler {
             }
 
             if (this.match('=')) {
+              // Decompiler convention: a global named `g_<hexaddr>` carries its
+              // absolute address in the name (e.g. `char g_2004[]` lives at 0x2004).
+              // The official binary may have unreferenced bytes before it
+              // (0x2000..0x2003 here), so sequential allocation from 0x2000 would
+              // shift every global. Resolve the address BEFORE emitting INIT so
+              // the initializer targets the right slot.
+              let offset = this.globalOffset;
+              const gAddrMatch = name.match(/^g_([0-9a-fA-F]+)$/);
+              if (gAddrMatch) {
+                offset = parseInt(gAddrMatch[1], 16);
+              }
               const initializer = this.peekToken();
               if (initializer.startsWith('"')) {
                 const str = initializer.substring(1, initializer.length - 1);
@@ -596,7 +611,7 @@ export class LavaXCompiler {
                 const bytes = encodeToGBK(strRaw);
                 if (size === 0) size = bytes.length + 1;
                 // Save INIT for global string
-                this.initializers.push(`INIT ${this.globalOffset} ${bytes.length + 1} ${bytes.join(' ')} 0`);
+                this.initializers.push(`INIT ${offset} ${bytes.length + 1} ${bytes.join(' ')} 0`);
                 this.parseToken(); // consume string
               } else if (initializer === '{') {
                 let values: number[] = [];
@@ -627,7 +642,7 @@ export class LavaXCompiler {
                       byteValues.push(v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, (v >> 24) & 0xFF);
                     }
                   }
-                  this.initializers.push(`INIT ${this.globalOffset} ${byteValues.length} ${byteValues.join(' ')}`);
+                  this.initializers.push(`INIT ${offset} ${byteValues.length} ${byteValues.join(' ')}`);
                 }
               } else {
                 const firstTok = this.parseToken();
@@ -641,17 +656,25 @@ export class LavaXCompiler {
                   val = this.evalConstant(firstTok);
                 }
                 if (!isNaN(val)) {
-                  if (elementSize === 1) this.initializers.push(`INIT ${this.globalOffset} 1 ${val & 0xFF}`);
-                  else if (elementSize === 2) this.initializers.push(`INIT ${this.globalOffset} 2 ${val & 0xFF} ${(val >> 8) & 0xFF}`);
-                  else this.initializers.push(`INIT ${this.globalOffset} 4 ${val & 0xFF} ${(val >> 8) & 0xFF} ${(val >> 16) & 0xFF} ${(val >> 24) & 0xFF}`);
+                  if (elementSize === 1) this.initializers.push(`INIT ${offset} 1 ${val & 0xFF}`);
+                  else if (elementSize === 2) this.initializers.push(`INIT ${offset} 2 ${val & 0xFF} ${(val >> 8) & 0xFF}`);
+                  else this.initializers.push(`INIT ${offset} 4 ${val & 0xFF} ${(val >> 8) & 0xFF} ${(val >> 16) & 0xFF} ${(val >> 24) & 0xFF}`);
                 }
               }
             }
 
             if (size === 0) throw new Error(`Array size required for ${name}`);
 
-            this.globals.set(name, { offset: this.globalOffset, type, size, pointerDepth, dimensions });
-            this.globalOffset += size * elementSize;
+            // Resolve the decompiler address convention again so the final slot
+            // (globals map + globalOffset) matches the INIT target above.
+            let offset = this.globalOffset;
+            const gAddrMatch = name.match(/^g_([0-9a-fA-F]+)$/);
+            if (gAddrMatch) {
+              offset = parseInt(gAddrMatch[1], 16);
+            }
+
+            this.globals.set(name, { offset, type, size, pointerDepth, dimensions });
+            this.globalOffset = offset + size * elementSize;
           }
         } while (this.match(','));
         this.match(';');
@@ -772,7 +795,7 @@ export class LavaXCompiler {
       return this.src.substring(start, this.pos);
     }
 
-    const special = "(){}[],;=+-*/%><!&|^~#.";
+    const special = "(){}[],;=+-*/%><!&|^~#.:";
     if (special.includes(this.src[this.pos])) {
       let op = this.src[this.pos++];
       if (op === '<' && this.src[this.pos] === '<') {
@@ -959,6 +982,21 @@ export class LavaXCompiler {
     // Empty statement: just a semicolon (e.g. while(cond); or standalone ;)
     if (token === ';') {
       this.parseToken();
+      return;
+    }
+
+    // Nested bare block `{ ... }` (official sources use them as scoping)
+    if (token === '{') {
+      this.parseToken();
+      this.parseBlock();
+      return;
+    }
+
+    // C-style label definition: `identifier :` (goto target, e.g. `exit_SetMark:`)
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(token) && this.peekNextToken() === ':') {
+      this.parseToken(); // identifier
+      this.parseToken(); // ':'
+      this.asm.push(`${token}:`);
       return;
     }
 
@@ -1199,7 +1237,9 @@ export class LavaXCompiler {
       this.expect('(');
       this.parseExpression();
       this.expect(')');
-      this.expect(';');
+      // Official LavaX accepts `do { ... } while (cond)` without the trailing
+      // semicolon; some official sources omit it.
+      if (this.peekToken() === ';') this.parseToken();
       this.asm.push('POP');
       this.asm.push(`JNZ ${labelStart}`);
       this.asm.push(`${labelEnd}:`);

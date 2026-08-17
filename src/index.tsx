@@ -113,7 +113,7 @@ void main() {
   }
 ];
 
-interface Tab { id: string; name: string; content: string; asm?: string; bin?: Uint8Array; }
+interface Tab { id: string; name: string; content: string; bin?: Uint8Array; }
 
 export function App() {
   const [tabs, setTabs] = useState<Tab[]>(() => {
@@ -153,7 +153,6 @@ export function App() {
     sendText,
     vm,
     compiler,
-    assembler,
     setLogs,
     clearLogs
   } = useLavaVM(handleVmLog);
@@ -162,9 +161,6 @@ export function App() {
   const activeTab = useMemo(() => tabs.find(t => t.id === activeTabId) || tabs[0], [tabs, activeTabId]);
   const setCode = useCallback((newContent: string) => {
     setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, content: newContent } : t));
-  }, [activeTabId]);
-  const setAsm = useCallback((newAsm: string) => {
-    setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, asm: newAsm } : t));
   }, [activeTabId]);
 
   const updateTabName = (id: string, newName: string) => {
@@ -229,7 +225,7 @@ export function App() {
 
   const code = activeTab?.content || "";
 
-  const [viewMode, setViewMode] = useState<'editor' | 'asm' | 'hex' | 'vfs'>('editor');
+  const [viewMode, setViewMode] = useState<'editor' | 'hex' | 'vfs'>('editor');
   const [rightTab, setRightTab] = useState<'emulator' | 'files'>('emulator');
   const [debugMode, setDebugMode] = useState(false);
   const [mobileView, setMobileView] = useState<'editor' | 'emulator' | 'files'>('editor');
@@ -326,7 +322,7 @@ export function App() {
     const res = compile(code, sourceDir, tabName || undefined);
     const fileName = tabName.replace(/\.c$/, '') || 'program';
     if (res.bin) {
-      setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, asm: res.asm, bin: res.bin! } : t));
+      setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, bin: res.bin! } : t));
 
       // Save to VFS
       const lavName = `${fileName}.lav`;
@@ -338,18 +334,6 @@ export function App() {
     }
     return res.bin;
   }, [code, compile, activeTabId, activeTab, vm]);
-
-  const assemble = useCallback(() => {
-    if (!activeTab?.asm) return;
-    try {
-      const bin = assembler.assemble(activeTab.asm);
-      setTabs(prev => prev.map(t => t.id === activeTabId ? { ...t, bin } : t));
-      setLogs(p => [...p, "Assembly: Success! Binary updated."]);
-      return bin;
-    } catch (e: any) {
-      setLogs(p => [...p, `Assembly Error: ${e.message}`]);
-    }
-  }, [activeTabId, activeTab?.asm, assembler]);
 
   const handleRun = async () => {
     const bin = build();
@@ -364,7 +348,6 @@ export function App() {
     if (!target || target.length === 0) { setLogs(p => [...p, "Error: No binary to decompile."]); return; }
 
     const recoveredCode = decompiler.decompile(target);
-    const disassembledAsm = decompiler.disassemble(target);
 
     // Create a NEW file instead of overwriting the current one
     const sourceName = path || activeTab?.name || 'program';
@@ -373,7 +356,7 @@ export function App() {
     const newName = `${dir ? dir + '/' : ''}${baseName}_recovered.c`;
 
     const id = Math.random().toString(36).substr(2, 9);
-    setTabs(prev => [...prev, { id, name: newName, content: recoveredCode, asm: disassembledAsm, bin: target }]);
+    setTabs(prev => [...prev, { id, name: newName, content: recoveredCode, bin: target }]);
     setActiveTabId(id);
 
     // Save the recovered source into the VFS so it shows up in the file manager
@@ -432,13 +415,6 @@ export function App() {
               className="px-4 py-2 text-[11px] font-black uppercase tracking-widest text-blue-400 hover:bg-blue-400/10 rounded-lg transition-all flex items-center gap-2"
             >
               <Zap size={14} className="fill-current" /> {t('build')}
-            </button>
-            <div className="w-px h-4 bg-white/10 mx-1"></div>
-            <button
-              onClick={assemble}
-              className="px-4 py-2 text-[11px] font-black uppercase tracking-widest text-emerald-400 hover:bg-emerald-400/10 rounded-lg transition-all flex items-center gap-2"
-            >
-              <Binary size={14} /> {t('assemble')}
             </button>
             <div className="w-px h-4 bg-white/10 mx-1"></div>
             <button
@@ -534,12 +510,6 @@ export function App() {
               <Zap size={12} className="fill-current" /> {t('build')}
             </button>
             <button
-              onClick={assemble}
-              className="text-[10px] font-black uppercase text-emerald-400 px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/5 flex items-center gap-1 whitespace-nowrap shrink-0"
-            >
-              <Binary size={12} /> {t('assemble')}
-            </button>
-            <button
               onClick={() => handleDecompile()}
               className="text-[10px] font-black uppercase text-amber-400 px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/5 flex items-center gap-1 whitespace-nowrap shrink-0"
             >
@@ -629,9 +599,6 @@ export function App() {
               <button onClick={() => setViewMode('editor')} className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${viewMode === 'editor' ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-300'}`}>
                 {t('source')}
               </button>
-              <button onClick={() => setViewMode('asm')} className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${viewMode === 'asm' ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-300'}`}>
-                {t('assembly')}
-              </button>
               <button onClick={() => setViewMode('hex')} className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all ${viewMode === 'hex' ? 'bg-white/10 text-white' : 'text-neutral-500 hover:text-neutral-300'}`}>
                 {t('binary')}
               </button>
@@ -686,13 +653,6 @@ export function App() {
                 onScroll={handleEditorScroll}
                 gotoLine={editorGotoLine}
                 onNavChange={handleEditorNavChange}
-              />
-            )}
-            {viewMode === 'asm' && (
-              <CodeEditor
-                code={activeTab?.asm || ""}
-                onChange={setAsm}
-                onScroll={handleEditorScroll}
               />
             )}
             {viewMode === 'hex' && (

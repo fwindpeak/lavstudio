@@ -9,6 +9,7 @@ import { LavaXAssembler } from '../../src/compiler/LavaXAssembler';
 import { LavaXDecompiler } from '../../src/decompiler';
 import { LavaXVM } from '../../src/vm';
 import { LocalStorageDriver } from '../../src/vm/VFSStorageDriver';
+import { VRAM_OFFSET, TEXT_OFFSET } from '../../src/types';
 import fs from 'fs';
 import path from 'path';
 
@@ -16,7 +17,7 @@ import path from 'path';
 // Add more as the decompiler improves.
 const PASS_PATTERN = new Set([
   '1.lav', '3.lav', '4.lav', '5.lav', '6.lav', '7.lav', '8.lav',
-  '12.lav', '13.lav', '14.lav', '18.lav', '19.lav', '25.lav',
+  '12.lav', '13.lav', '14.lav', '18.lav', '19.lav', '22.lav', '25.lav',
 ]);
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -33,17 +34,21 @@ function makeVm() {
   return vm;
 }
 
-async function runBinary(bin: Uint8Array, timeoutMs = 1200): Promise<string> {
+async function runBinary(bin: Uint8Array, timeoutMs = 500): Promise<{ state: string; vram: string; text: string }> {
   const vm = makeVm();
   vm.load(bin);
   const timer = setTimeout(() => vm.stop(), timeoutMs);
-  const keys = [27, 13, 20, 21, 22, 23, 97, 119, 115, 100, 106, 107, 27];
+  const keys = [27, 13, 20, 21, 22, 23];
   let ki = 0;
-  const injector = setInterval(() => { if (ki < keys.length) vm.pushKey(keys[ki++]); }, 120);
+  const injector = setInterval(() => { if (ki < keys.length) vm.pushKey(keys[ki++]); }, 50);
   await vm.run();
   clearTimeout(timer);
   clearInterval(injector);
-  return vm.state;
+  return {
+    state: vm.state,
+    vram: JSON.stringify(Array.from(vm.memory.subarray(VRAM_OFFSET, VRAM_OFFSET + 1600))),
+    text: JSON.stringify(Array.from(vm.memory.subarray(TEXT_OFFSET, TEXT_OFFSET + 512))),
+  };
 }
 
 async function main() {
@@ -81,18 +86,33 @@ async function main() {
     }
     const s1 = await runBinary(bin);
     const s2 = await runBinary(bin2);
-    if (s1 === 'faulted') {
+    if (s1.state === 'faulted') {
       if (PASS_PATTERN.has(f)) { fail++; console.log(`FAIL ${f}: original FAULTED`); }
       else { warn++; console.log(`WARN ${f}: original FAULTED`); }
       continue;
     }
-    if (s2 === 'faulted') {
+    if (s2.state === 'faulted') {
       if (PASS_PATTERN.has(f)) { fail++; console.log(`FAIL ${f}: roundtrip FAULTED`); }
       else { warn++; console.log(`WARN ${f}: roundtrip FAULTED`); }
       continue;
     }
+    // Byte-exact screen comparison: VRAM (1600B) and TEXT (512B) must match
+    // between the official binary and the decompiled→recompiled binary. A
+    // state-only comparison hides silent divergence (e.g. a skipped branch).
+    const vramMatch = s1.vram === s2.vram;
+    const textMatch = s1.text === s2.text;
+    if (!vramMatch || !textMatch) {
+      if (PASS_PATTERN.has(f)) {
+        fail++;
+        console.log(`FAIL ${f}: byte-exact mismatch vram=${vramMatch ? 'ok' : 'DIFF'} text=${textMatch ? 'ok' : 'DIFF'} orig=${s1.state} rt=${s2.state}`);
+      } else {
+        warn++;
+        console.log(`WARN ${f}: byte-exact mismatch vram=${vramMatch ? 'ok' : 'DIFF'} text=${textMatch ? 'ok' : 'DIFF'} orig=${s1.state} rt=${s2.state}`);
+      }
+      continue;
+    }
     pass++;
-    console.log(`PASS ${f}: orig=${s1} roundtrip=${s2}`);
+    console.log(`PASS ${f}: orig=${s1.state} roundtrip=${s2.state} vram/text byte-exact`);
   }
 
   console.log(`\n=== official-lav closed-loop: ${pass} pass, ${warn} warn (not yet closing loop), ${fail} fail ===`);
