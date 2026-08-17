@@ -836,12 +836,19 @@ export class LavaXDecompiler {
           // Determine if the return value is consumed by the immediately following instruction
           const nextParts = i + 1 <= end ? lines[i + 1].trim().split(/\s+/) : [];
           const nextOp2 = nextParts[0] || '';
+          const nextNextParts = i + 2 <= end ? lines[i + 2].trim().split(/\s+/) : [];
+          const nextNextOp2 = nextNextParts[0] || '';
           if (nextOp2 === 'POP') {
-            // Non-void called as a statement, return value discarded
-            bSrc += `${indent}${callExpr};\n`;
-            i++; // skip POP
-          } else if (VALUE_CONSUMER_OPS.has(nextOp2) || nextOp2.startsWith('LEA_') || nextOp2.startsWith('LD_IND')) {
-            // Return value used in an expression
+            if (nextNextOp2 === 'JZ' || nextNextOp2 === 'JNZ') {
+              stack.push(callExpr);
+              i++; // skip POP
+            } else {
+              // Non-void called as a statement, return value discarded
+              bSrc += `${indent}${callExpr};\n`;
+              i++; // skip POP
+            }
+          } else if (nextOp2 === 'JZ' || nextOp2 === 'JNZ' || VALUE_CONSUMER_OPS.has(nextOp2) || nextOp2.startsWith('LEA_') || nextOp2.startsWith('LD_IND')) {
+            // Return value used in an expression or condition directly
             stack.push(callExpr);
           } else {
             // Void function call (no return value consumed)
