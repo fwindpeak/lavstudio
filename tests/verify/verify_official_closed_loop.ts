@@ -123,6 +123,7 @@ async function main() {
 
   console.log(`\n=== official-lav closed-loop: ${pass} pass, ${warn} warn (not yet closing loop), ${fail} fail ===`);
   assert(fail === 0, `${fail} closed-loop regressions in PASS_PATTERN binaries`);
+  process.exit(0);
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

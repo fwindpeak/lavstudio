@@ -192,9 +192,12 @@ export class SyscallHandler {
                 }
                 const delayMs = Math.ceil((ticks * 1000) / 256);
                 vm.delayUntil = now + delayMs;
-                setTimeout(() => {
+                const timer = setTimeout(() => {
                     vm.wakeUp();
                 }, delayMs);
+                if (timer && typeof timer === 'object' && 'unref' in timer && typeof (timer as any).unref === 'function') {
+                    (timer as any).unref();
+                }
                 return undefined; // Yield
             } else if (now < vm.delayUntil) {
                 return undefined; // Still waiting
